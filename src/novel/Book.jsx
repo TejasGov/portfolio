@@ -5,6 +5,7 @@ import { reducedMotion } from './lib/scroll'
 import { BoxOffice, DOOR, openBoxOffice } from './boxoffice/BoxOffice'
 import { UNIT } from './cinema/movies'
 import { ALSO_BUILT, ALSO_SHOWING, CONTACT, JOURNEY, LAB, RESUME } from './content'
+import { landAt } from './film/journey'
 
 // The box office's "Full contents": only what its tickets don't cover. Every role newest first (Daiwa first),
 // then the lobby after the films: each poster on the wall and each entry in the lab's index.
@@ -47,7 +48,7 @@ export function goTo(to, behavior = glide()) {
     ? top + (h - innerHeight) * (0.15 + (i + 0.5) * 0.14) // 'top top' → 'bottom bottom'; the middle of film i
     : chapter === 'five'
     ? top - innerHeight + h * 0.03 * UNIT // 'top bottom' → 'bottom bottom'; the middle of the title card's opaque window (ChapterFive.jsx BEATS[0]), before the perch
-    : top - innerHeight + h * ((k + (k ? 0.6 : 0.85)) / JOURNEY.length) // 'top bottom' → 'bottom bottom'; inside every stop's opaque window, the last one's too; the first lands after the chapter sticks (a phone's sheet is still rising before)
+    : top + (h - innerHeight) * landAt(JOURNEY[k].film) // Three: the film's own progress ('top top' → 'bottom bottom'), just after the place's line has risen
   scrollTo({ top: y, behavior })
   // The item's Jump (its next Tab enters the card's links), else the chapter itself.
   land(document.querySelector(`[data-jump="${jumpKey(to)}"]`) ?? el)

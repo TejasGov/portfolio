@@ -132,11 +132,11 @@ function follow(now) {
 }
 
 // Each world's theme, looping while that world is on screen (the dance has its song, the final its crowd).
-const THEMES = { swing: 'web', dive: 'assemble', landing: 'assemble', chase: 'knight', vault: 'vault' }
+const THEMES = { swing: 'web', dive: 'assemble', landing: 'assemble', chase: 'knight', vault: 'vault', bond: 'spy', trex: 'jungle', kong: 'kaiju' }
 const theme = { key: null, player: null }
 function score() {
   const P = store.five
-  const key = on && store.night && P > LEVELS[0].walk[0] && P < BACK ? THEMES[levelAt(P).level] ?? null : null
+  const key = on && store.night && P > LEVELS[0].walk[0] && P < BACK ? (CUES[THEMES[levelAt(P).level]] ? THEMES[levelAt(P).level] : null) : null
   if (key === theme.key) return
   theme.player?.stop(1.2)
   theme.key = key

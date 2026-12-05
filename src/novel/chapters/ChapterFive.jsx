@@ -13,7 +13,7 @@ const EXIT = 'Epilogue · House lights' // from BACK the camera backs out of the
 
 /*
  * Chapter Five, "The Big Screen": after Four's game the projector starts a new reel and the camera
- * pushes back into the screen for seven fan-tribute scenes in one scroll (cinema/movies.js): Spider-Man
+ * pushes back into the screen for ten fan-tribute scenes in one scroll (cinema/movies.js): Spider-Man
  * swinging through golden-hour Manhattan, Iron Man's dive and suit-up, Thor's landing with Stormbreaker,
  * the Dark Knight's bike chase, the vault hang (Mission: Impossible), Deadpool's "Bye Bye Bye"
  * fight-dance, and last the 2022 final, which plays on the screen as the camera backs out. The words live
@@ -23,16 +23,20 @@ const EXIT = 'Epilogue · House lights' // from BACK the camera backs out of the
  */
 const S = p => chapterP('swing', p), D = p => chapterP('dive', p), L = p => chapterP('landing', p)
 const C = p => chapterP('chase', p), V = p => chapterP('vault', p), X = p => chapterP('dance', p), F = p => chapterP('final', p)
+const B = p => chapterP('bond', p), R = p => chapterP('trex', p), K = p => chapterP('kong', p)
 // The slates name each scene as a fan's tribute; the final keeps its two factual captions. No lyric
 // lines anywhere: the dance's only words are its title phrase and the scene's sound effects.
 const SLATES = {
   swing: { at: [S(0.03), S(0.15)], label: 'Scene one', text: 'Spider-Man', skip: true }, // on a phone every slate docks under the header (five.css)
   dive: { at: [D(0.265), D(0.355)], edge: 0.008 * UNIT, anchor: D(0.075), label: 'Scene two', text: 'Iron Man' }, // from the rim dive to 'Suit up' (both sit low on a phone): Spider-Man owns the pad landing; the ticket still lands on the pad wide
   landing: { at: [L(0.16), L(0.5)], label: 'Scene three', text: 'Thor' },
-  chase: { at: [C(0.12), C(0.32)], label: 'Scene four', text: 'The Dark Knight' },
-  vault: { at: [V(0.12), V(0.32)], anchor: V(0.39), label: 'Scene five', text: 'Mission: Impossible' }, // the ticket lands on the hold (p ~.45): him level on the wires, just above the tiles
-  dance: { at: [X(0.1), X(0.3)], label: 'Scene six', text: 'Deadpool & Wolverine' },
-  final: { at: [F(0.14), F(0.42)], label: 'Scene seven', text: 'The final' },
+  kong: { at: [K(0.14), K(0.34)], label: 'Scene four', text: 'Godzilla vs. Kong' },
+  chase: { at: [C(0.12), C(0.32)], label: 'Scene five', text: 'The Dark Knight' },
+  vault: { at: [V(0.12), V(0.32)], anchor: V(0.39), label: 'Scene six', text: 'Mission: Impossible' }, // the ticket lands on the hold (p ~.45): him level on the wires, just above the tiles
+  dance: { at: [X(0.1), X(0.3)], label: 'Scene seven', text: 'Deadpool & Wolverine' },
+  bond: { at: [B(0.12), B(0.32)], label: 'Scene eight', text: 'James Bond' },
+  trex: { at: [R(0.12), R(0.32)], label: 'Scene nine', text: 'Jurassic Park' },
+  final: { at: [F(0.14), F(0.42)], label: 'Scene ten', text: 'The final' },
 }
 const EDGE = 0.015 * UNIT
 const BEATS = [
@@ -54,7 +58,7 @@ const ANCHORS = LEVELS.map(l => {
 })
 
 /**
- * The scene player, bottom right through the chapter: "Play all" runs the seven scenes in a row, "Scenes" lists
+ * The scene player, bottom right through the chapter: "Play all" runs the ten scenes in a row, "Scenes" lists
  * them to play one; while one plays, Stop and its name (lib/autoplay.js: real time, with the music; any scroll,
  * touch or key of the reader's takes over). In the dance it carries the song's credit.
  */
