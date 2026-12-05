@@ -208,7 +208,7 @@ export default function Stage() {
     }
 
     // GPU memory: Five's ten worlds are not all kept on the GPU (desktop estimates with world.debug.gpu(), MB:
-    // swing 61.5, dive 80.7, landing 96.4, kong 26, chase 77, vault (measure once built), dance 80.7, bond 68.4, trex 29.5, final 29.5;
+    // swing 61.5, dive 80.7, landing 96.4, kong 26, chase 77, vault (measure once built), dance 80.7, bond 68.4, trex 42.4, final 29.5;
     // journey 118, arcade 189): at most four of them on a desktop, two on a phone. While the reader is in Four, Five or the epilogue, a Five world outside what that section prepares
     // (the world on screen, the next, on a desktop the one after it and the one behind; in Four the first one or two, in the epilogue the last one or two)
     // is released, one per paused frame (in Five also per calm scrolling frame), the furthest behind the

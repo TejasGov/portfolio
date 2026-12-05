@@ -21,11 +21,11 @@ import { loadTraveller, alohaLinear } from './films/kit'
  *   .31  .38  low on Kong at the tower top: he roars, raises the axe and brings it across to guard
  *   .38  .52  wide: the breath fires (.38) straight across the skyline and strikes the axe (.395), sparks
  *   .52  .60  the helipad: him lit cyan by the beam, hair and shirt blown, an arm up against the glare
- *   .60  .76  low angle: Kong lifted off the tower into the night sky, the axe against the beam, the
- *             towers below in white neon outlines, the truss tower beyond; the breath ends (.745 .. .765)
- *   .76  .86  Kong falls onto a lower tower top (lands .80) with the axe glowing, charged
- *   .86  1    he rises and roars, the glowing axe raised at Godzilla; him small on the helipad; the BATS
- *             close over .91 .. 1
+ *   .60  .80  low angle: Kong lifted off the tower into the night sky, the axe against the beam, the towers
+ *             below in white neon outlines, the truss tower beyond; held at the apex
+ *   .80  1    the finale, wide across the skyline: Godzilla left firing up across it, Kong high on the right on
+ *             his axe at the beam's end, the truss tower between; the beam fires on to the end; the BATS close
+ *             over .91 .. 1
  *
  * CONTRACT (world.js, timeline.js and movies.js rely on it; do not change the export or its signature)
  *   export function createKong(renderer, { loader, normalize, mobile }) -> { scene, camera, update, built }
@@ -45,7 +45,7 @@ const UP = V(0, 1, 0)
 // ------------------------------------------------------------ the set (world space)
 const GZ = V(-150, 0, -100) // Godzilla: between his feet
 const KT = { x: 150, z: -175, h: 95, w: 46 } // Kong's tower
-const KT2 = { x: 255, z: -150, h: 62, w: 44 } // the lower tower he lands on
+const KT2 = { x: 255, z: -150, h: 62, w: 44 } // a lower outlined tower beside Kong's (his landing place before the scene ended in the air; kept, it is part of the skyline)
 const PAD = { x: 40, z: 160, h: 100, w: 38 } // his helipad tower
 const BOC = { x: 250, z: -330, w: 54 } // the truss tower, behind Kong
 const AV = V(PAD.x - 3, PAD.h + 0.35, PAD.z - 14.5) // where he stands, near the deck's edge
@@ -808,8 +808,6 @@ const K_POSE = {
   guard: { p: [0, 25, -3], n: [0, 44.5, 3], fL: [8, 0, 7], fR: [-7, 0, -9], kL: [10, 13, 16], kR: [-9, 13, 2], gR: [-9, 43, 11], gL: [-2, 31, 12], up: [0, 0.1, 1], ahead: 17, pitch: -0.05, jaw: 0.45 },
   brace: { p: [0, 23, -6], n: [0, 42, -1], fL: [8, 0, 9], fR: [-8, 0, -13], kL: [10, 12, 18], kR: [-9, 12, -2], gR: [-9, 41, 9], gL: [-2, 30, 10], up: [0, 0.15, 1], ahead: 17, pitch: 0.05, jaw: 0.75 },
   air: { p: [0, 30, -2], n: [0, 50, 0], fL: [5, 1.5, 0], fR: [-5, 2.5, -2], kL: [7, 15, 12], kR: [-7, 15, 12], gR: [-1.5, 64, 7], gL: [1.5, 55, 6], up: [0, 0.25, 1], ahead: 15, pitch: 0.35, jaw: 0.65 },
-  land: { p: [0, 15, -3], n: [0, 32, 7], fL: [9, 0, 3], fR: [-9, 0, 1], kL: [12, 10, 13], kR: [-12, 10, 12], gR: [-13, 17, 9], hL: [13, 10, 13], d: [0.1, 1, 0.45], up: [0, 0.3, 1], ahead: 26, pitch: 0, jaw: 0.35 },
-  rise: { p: [0, 29.5, -1], n: [0, 49.5, -3], fL: [7, 0, 1], fR: [-7, 0, 1], kL: [10, 15, 12], kR: [-10, 15, 12], gR: [-12, 70, 2], gL: [11, 70, 2], up: [0, 1, 0.25], ahead: 13, pitch: 0.22, jaw: 0.75 }, // the axe level overhead, arms wide, his head clear between them
 }
 
 // ------------------------------------------------------------ solved each frame (pure functions of p and t)
@@ -827,26 +825,22 @@ function kongRoot(p, out) {
   const back = _b.set(KT.x - GZ.x, 0, KT.z - GZ.z).normalize()
   out.copy(roof).addScaledVector(back, -4 + 9 * ss(0.4, 0.58, p))
   if (p > 0.585) {
-    // lifted on the beam (.585 .. .745) to an apex over and behind the tower, then dropped onto the lower tower
+    // lifted on the beam (.585 .. .745) to an apex over and behind the tower, and held there on it to the end, rising a little
     const up = ss(0.585, 0.745, p), apex = _c.set(KT.x + 58, KT.h + 92, KT.z - 30)
     out.lerp(apex, up * (2 - up))
-    if (p > 0.745) {
-      const f = clamp((p - 0.745) / 0.055, 0, 1), land = _d.set(KT2.x, KT2.h, KT2.z)
-      out.lerpVectors(apex, land, f)
-      out.y = lerp(apex.y, land.y, f * f) + 30 * f * (1 - f)
-    }
+    out.y += 10 * ss(0.745, 1, p)
   }
   return out
 }
 function solveKong(p, t, still) {
   // the blend of poses: roar (.31 .. .35), guard (.345 ..), braced against the breath (.395 ..), lifted (.585 ..), landed
   // (.78 ..), roaring with the axe overhead (.835 ..)
-  const w = [['roar', 1], ['guard', ss(0.345, 0.375, p)], ['brace', ss(0.395, 0.43, p)], ['air', ss(0.585, 0.63, p)], ['land', ss(0.78, 0.805, p)], ['rise', ss(0.83, 0.87, p)]]
+  const w = [['roar', 1], ['guard', ss(0.345, 0.375, p)], ['brace', ss(0.395, 0.43, p)], ['air', ss(0.585, 0.63, p)]]
   const root = kongRoot(p, S.root)
   const kF = S.kF.set(GZ.x - root.x, 0, GZ.z - root.z).normalize()
   const kS = S.kS.crossVectors(UP, kF)
   // leaning back into the push while lifted
-  const lean = 0.3 * ss(0.585, 0.64, p) * (1 - ss(0.745, 0.79, p))
+  const lean = 0.3 * ss(0.585, 0.64, p)
   const kU = S.kU.copy(UP).multiplyScalar(Math.cos(lean)).addScaledVector(kF, -Math.sin(lean))
   const fw = _f.crossVectors(kS, kU)
   const breath = still ? 0 : Math.sin(t * 1.3) * 0.35
@@ -905,7 +899,7 @@ function reach(root, end, l1, l2, pole, out) {
   return out.copy(root).addScaledVector(d, x).addScaledVector(_rh, h)
 }
 function solveGodzilla(p, t, still) {
-  const aim = ss(0.245, 0.34, p) * (1 - 0.35 * ss(0.78, 0.86, p))
+  const aim = ss(0.245, 0.34, p)
   const g = S.g
   const sway = still ? 0 : 1
   for (let i = 0; i < 27; i++) {
@@ -930,22 +924,19 @@ function solveGodzilla(p, t, still) {
   let jaw = lerp(0.62, 0.95, ss(0.03, 0.2, p))
   jaw = lerp(jaw, 0.5, ss(0.25, 0.3, p))
   jaw = lerp(jaw, 0.85, ss(0.355, 0.385, p))
-  jaw = lerp(jaw, 0.25, ss(0.77, 0.82, p))
-  jaw = lerp(jaw, 0.9, ss(0.87, 0.93, p))
   if (!still) jaw += 0.03 * Math.sin(t * 7) * ss(0.38, 0.4, p) * (1 - ss(0.74, 0.76, p))
   S.jaw = jaw
   // the mouth: between the jaws, on the bisector of their opening
   S.mouth.copy(S.hinge).addScaledVector(S.gF, 9 * Math.cos(jaw / 2)).addScaledVector(S.gU, -9 * Math.sin(jaw / 2) - 0.3)
   S.head.copy(S.hinge).addScaledVector(S.gF, 5).addScaledVector(S.gU, 2)
   // the breath: charging (the plates light tail to head), firing .38 .. .765, then a new charge at the end
-  S.wave = ss(0.0, 0.2, p) * 1.15 + 1.2 * ss(0.3, 0.37, p) - 1.2 * ss(0.8, 0.86, p) + ss(0.86, 0.96, p) * 1.2
-  S.wave = clamp(S.wave, 0, 1.2) - (p > 0.8 && p < 0.86 ? 1.2 * ss(0.8, 0.86, p) : 0)
-  S.plate = lerp(1, 0.75, ss(0.24, 0.3, p)) + 0.6 * ss(0.33, 0.38, p) - 1.1 * ss(0.765, 0.84, p) + 1.1 * ss(0.86, 0.95, p)
-  S.charge = lerp(1.4, 1, ss(0.08, 0.2, p)) - 0.55 * ss(0.24, 0.3, p) + 0.85 * ss(0.3, 0.38, p) - 1.15 * ss(0.765, 0.8, p) + 0.8 * ss(0.88, 0.96, p)
+  S.wave = clamp(ss(0.0, 0.2, p) * 1.15 + 1.2 * ss(0.3, 0.37, p), 0, 1.2)
+  S.plate = lerp(1, 0.75, ss(0.24, 0.3, p)) + 0.6 * ss(0.33, 0.38, p)
+  S.charge = lerp(1.4, 1, ss(0.08, 0.2, p)) - 0.55 * ss(0.24, 0.3, p) + 0.85 * ss(0.3, 0.38, p)
   // the beam's ends
-  const front = ss(0.38, 0.395, p), tail = ss(0.745, 0.765, p)
-  S.beamOn = p > 0.38 && p < 0.765 ? 1 : 0
-  S.beamA.copy(S.mouth).lerp(S.contact, tail)
+  const front = ss(0.38, 0.395, p)
+  S.beamOn = p > 0.38 ? 1 : 0 // firing to the end
+  S.beamA.copy(S.mouth)
   S.beamB.copy(S.mouth).lerp(S.contact, front)
   S.axeGlow = ss(0.45, 0.76, p)
 }
@@ -994,32 +985,27 @@ const SHOTS = [
     return 60
   }],
   [0.6, e => {
-    _cam.set(KT.x - 36, 48 + 34 * e, KT.z + 80)
+    _cam.set(KT.x - 36, 48 + 34 * Math.min(e / 0.8, 1), KT.z + 80)
     _look.copy(S.k[1]).lerp(S.axB, 0.3)
     return 30
   }, e => {
-    _cam.set(KT.x - 30, 44 + 30 * e, KT.z + 82)
+    _cam.set(KT.x - 30, 44 + 30 * Math.min(e / 0.8, 1), KT.z + 82)
     _look.copy(S.k[1]).lerp(S.axB, 0.3)
     return 64
   }],
-  [0.76, e => {
-    _cam.set(KT2.x - 115, KT2.h + 52 - 6 * e, KT2.z + 120)
-    _look.copy(S.root).add(_c.set(0, 24, 0))
-    return 40
+  // The finale, the owner's iconic frame: wide across the skyline, a little below the fight, Godzilla on the left firing up and
+  // across, Kong high on the right at the beam's end on his axe, the truss tower between; drifting slowly. The phone: over
+  // Godzilla's shoulder, the breath running up the tall frame to Kong.
+  [0.8, e => {
+    _cam.set(66 - 18 * e, 154 + 5 * e, 292 - 14 * e)
+    _look.set(28 - 5 * e, 128 + 3 * e, -160)
+    return 43
   }, e => {
-    _cam.set(KT2.x - 110, KT2.h + 34, KT2.z + 130)
-    _look.copy(S.root).add(_c.set(0, 26, 0))
-    return 60
+    toG(_cam, -40 - 5 * e, 150 - 4 * e, -82 + 8 * e)
+    _look.copy(S.contact).lerp(S.head, 0.6)
+    return 66
   }],
-  [0.84, e => padShot(e, 3.6, -1.1, 1.75, 0, 15 - 1.5 * e, true), e => padShot(e, 4.2, -0.6, 1.5, 0.0, 34, true)],
-  [0.87, e => faceShot(e, 42, -10, -4, 1, 32), e => faceShot(e, 46, -6, -5, 1, 48)],
 ]
-// a close-up on his roaring face: three-quarter, from a little below (along his look, to his side, down; the look's lift)
-function faceShot(e, along, side, down, lift, fov) {
-  _cam.copy(S.k[3]).addScaledVector(S.kF, along - 3 * e).addScaledVector(S.kS, side).addScaledVector(UP, down)
-  _look.copy(S.k[3]).addScaledVector(UP, lift)
-  return fov
-}
 function mouthShot(e, still, fov) {
   // in the throat, then back out along the mouth's opening, between the teeth; rising, the look turns down onto him
   const jaw = S.jaw
@@ -1143,12 +1129,12 @@ export function createKong(renderer, { loader, mobile = false } = {}) {
     camera.position.copy(_cam)
     camera.lookAt(_look)
     camera.fov = fov
-    if (!still && i === 8) { // the roar shakes the lens
+    if (!still && i === 6) { // the breath's force: a faint shake on the finale
       const r = 0.35 * clamp((S.kJaw - 0.45) / 0.3, 0, 1)
       _c.set(Math.sin(t * 31) * Math.sin(t * 7.3), Math.sin(t * 27 + 1) * Math.sin(t * 5.1), 0).multiplyScalar(r)
       camera.position.add(_c)
     }
-    camera.near = i === 0 ? 0.08 : i === 4 ? 0.1 : i === 1 || i === 7 ? 0.25 : i === 8 ? 0.5 : 1
+    camera.near = i === 0 ? 0.08 : i === 4 ? 0.1 : i === 1 ? 0.25 : 1
     camera.updateProjectionMatrix()
     return i
   }
@@ -2143,7 +2129,7 @@ export function createKong(renderer, { loader, mobile = false } = {}) {
       aU.uAxA.value.copy(S.axA); aU.uAxB.value.copy(S.axB); aU.uAxU.value.copy(S.axU)
       lo.copy(S.axA).min(S.axB).subScalar(16 * AXS); hi.copy(S.axA).max(S.axB).addScalar(16 * AXS)
       place(axeMesh, aU, hidden)
-      S.beamA.copy(S.mouth).lerp(S.contact, ss(0.745, 0.765, p))
+      S.beamA.copy(S.mouth)
       S.beamB.copy(S.mouth).lerp(S.contact, ss(0.38, 0.395, p))
       U.uBeamA.value.copy(S.beamA); U.uBeamB.value.copy(S.beamB); U.uAxe.value.copy(S.contact)
       {
@@ -2158,7 +2144,7 @@ export function createKong(renderer, { loader, mobile = false } = {}) {
         kKick.position.copy(S.k[1]).addScaledVector(S.kS, 200).addScaledVector(S.kF, 90).addScaledVector(UP, 40)
         kKick.target.position.copy(S.k[1])
         kKick.intensity = 0.8 + 1.6 * end
-        const face = shot === 8
+        const face = false
         kongU.uFurLen.value = face ? 0.016 : 0.028
         hemi.intensity = face ? 0.35 : 0.75
         kKey.color.setRGB(face ? 1 : 0.62, face ? 0.86 : 0.72, face ? 0.72 : 1)
@@ -2177,7 +2163,7 @@ export function createKong(renderer, { loader, mobile = false } = {}) {
         kKey.position.subVectors(camera.position, S.k[3]).setY(0).normalize().add(S.kF).normalize().multiplyScalar(220).add(S.k[3]).addScaledVector(UP, face ? 110 : 150)
         kKey.target.position.copy(S.k[3]).addScaledVector(UP, face ? -4 : -12)
         kKey.intensity = face ? 5 : 5.5
-        const kb = on0 * 1.1 + S.axeGlow * (1 - on0) * 0.9, km = (0.4 + end) * (shot === 8 ? 0 : 1)
+        const kb = on0 * 1.1 + S.axeGlow * (1 - on0) * 0.9, km = (0.4 + end) * (face ? 0.3 : 1)
         kongU.uBack.value.setRGB(0.45 * kb + 0.35 * km + 0.06, 0.85 * kb + 0.08 * km + 0.08, 1.6 * kb + 0.25 * km + 0.13)
       }
 
@@ -2213,7 +2199,7 @@ export function createKong(renderer, { loader, mobile = false } = {}) {
       axeGlow.u.uK.value = S.axeGlow * (1 - on) * 0.5
       haze.m.position.subVectors(S.k[1], camera.position).normalize().multiplyScalar(60).add(S.k[1])
       haze.m.scale.setScalar(260)
-      haze.u.uK.value = (shot === 2 || shot === 5 || shot === 6 ? 0.3 : 0) + 0.55 * ss(0.8, 0.86, p)
+      haze.u.uK.value = (shot === 2 || shot === 5 ? 0.3 : 0)
 
       // the lights on him: the beam's nearest point, the charged axe
       if (you) {
