@@ -20,6 +20,9 @@ import { createSwing } from './swing'
 import { createChase } from './chase'
 import { createDance } from './dance'
 import { createVault } from './vault'
+import { createBond } from './bond'
+import { createKong } from './kong'
+import { createTrex } from './trex'
 import { GRADE as FOUR_GRADE, LAST, LEVELS, SEAMS } from './levels'
 import * as five from './movies'
 import { LevelFxPass } from './levelfx'
@@ -333,6 +336,9 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     landing: () => (built.landing ??= createLanding(renderer, { loader, normalize, mobile })),
     chase: () => (built.chase ??= createChase(renderer, { loader, normalize, mobile })),
     vault: () => (built.vault ??= createVault(renderer, { loader, normalize, mobile })),
+    bond: () => (built.bond ??= createBond(renderer, { loader, normalize, mobile })),
+    kong: () => (built.kong ??= createKong(renderer, { loader, normalize, mobile })),
+    trex: () => (built.trex ??= createTrex(renderer, { loader, normalize, mobile })),
     final: () => (built.final ??= createFinal(renderer, { loader, normalize, mobile })),
     dance: () => (built.dance ??= createDance(renderer, { loader, normalize, mobile })),
   }

@@ -82,16 +82,17 @@ export const CONTACT = {
 }
 
 /*
- * Chapter Three: the traveller's journey, oldest first. Each stop is a little world (a Meshy diorama in
- * public/cinema/journey/) with the roles that belong to that place and time.
+ * Chapter Three's stops, oldest first, with the roles that belong to each place and time (the Contents index
+ * lists them; the film in Chapter Three shows four places).
  */
+// film: the filmed place (film/journey.js PLACES) each stop belongs to.
 const STOPS = [
-  { id: 'prayagraj', when: '2022', place: 'Prayagraj', orgs: ['Sunflower Association'] },
-  { id: 'campus', when: '2024', place: 'Buffalo', orgs: ['Clean Campus', 'UB Campus Dining & Shops'] },
-  { id: 'gym', when: '2025', place: 'UB Athletics', orgs: ['UB Athletics'] },
-  { id: 'library', when: '2025', place: 'Libraries & labs', orgs: ['UB Libraries', 'UB College of Arts & Sciences'] },
-  { id: 'garage', when: '2025–26', place: 'Remote & Buffalo', orgs: ['MedTourEasy', 'COA', 'University at Buffalo', 'Society of Computing at UB'] },
-  { id: 'nyc', when: '2026', place: 'New York', orgs: ['Daiwa Capital Markets America'] },
+  { id: 'prayagraj', when: '2022', place: 'Prayagraj', film: 0, orgs: ['Sunflower Association'] },
+  { id: 'campus', when: '2024', place: 'Buffalo', film: 1, orgs: ['Clean Campus', 'UB Campus Dining & Shops'] },
+  { id: 'gym', when: '2025', place: 'UB Athletics', film: 1, orgs: ['UB Athletics'] },
+  { id: 'library', when: '2025', place: 'Libraries & labs', film: 1, orgs: ['UB Libraries', 'UB College of Arts & Sciences'] },
+  { id: 'garage', when: '2025–26', place: 'Remote & Buffalo', film: 2, orgs: ['MedTourEasy', 'COA', 'University at Buffalo', 'Society of Computing at UB'] },
+  { id: 'nyc', when: '2026', place: 'New York', film: 3, orgs: ['Daiwa Capital Markets America'] },
 ]
 export const JOURNEY = STOPS.map(s => ({ ...s, roles: ALL_ROLES.filter(r => s.orgs.includes(r.org)).reverse() }))
 
@@ -112,7 +113,7 @@ export const PROGRAMME = [
       { id: 'lab', time: '2 min', title: 'In the lab', line: 'Machine-learning experiments, with their results.', go: { id: 'lab' } },
     ],
   },
-  { id: 'worked', screen: 'Screen 3', time: '3 min', title: 'Places I worked', line: 'Prayagraj to New York, in six stops.', go: { id: 'three' }, worlds: ['journey'] },
+  { id: 'worked', screen: 'Screen 3', time: '3 min', title: 'Places I worked', line: 'Prayagraj to New York, in four places.', go: { id: 'three' } },
   {
     id: 'games', screen: 'Screen 4', time: '4 min', title: 'Press Start', line: 'An ode to the games I grew up on.', go: { id: 'four' }, worlds: ['arcade'],
     showings: [
@@ -128,9 +129,12 @@ export const PROGRAMME = [
       { id: 'swing', time: '1 min', title: 'Spider-Man', line: 'Golden hour on a copper dome. One leap, then the swing.', go: { id: 'scene-swing', or: FIVE }, worlds: ['swing'] },
       { id: 'dive', time: '1 min', title: 'Iron Man', line: 'Off the tower’s landing pad and into the suit.', go: { id: 'scene-dive', or: FIVE }, worlds: ['dive'] },
       { id: 'landing', time: '1 min', title: 'Thor', line: 'Out of the lightning, Stormbreaker in hand.', go: { id: 'scene-landing', or: FIVE }, worlds: ['landing'] },
+      { id: 'kong', time: '1 min', title: 'Godzilla vs. Kong', line: 'Out of the storm, into the atomic breath over Hong Kong.', go: { id: 'scene-kong', or: FIVE }, worlds: ['kong'] },
       { id: 'chase', time: '1 min', title: 'The Dark Knight', line: 'A night chase under the tracks.', go: { id: 'scene-chase', or: FIVE }, worlds: ['chase'] },
       { id: 'vault', time: '1 min', title: 'Mission: Impossible', line: 'Lowered on wires into a white vault, inches above the floor.', go: { id: 'scene-vault', or: FIVE }, worlds: ['vault'] },
       { id: 'dance', time: '1 min', title: 'Deadpool & Wolverine', line: 'Bye Bye Bye, and a snowy clearing full of henchmen.', go: { id: 'scene-dance', or: FIVE }, worlds: ['dance'] },
+      { id: 'bond', time: '1 min', title: 'James Bond', line: 'The gun barrel: a white field, a walk, a turn.', go: { id: 'scene-bond', or: FIVE }, worlds: ['bond'] },
+      { id: 'trex', time: '1 min', title: 'Jurassic Park', line: 'Night, rain, and a T. rex behind me.', go: { id: 'scene-trex', or: FIVE }, worlds: ['trex'] },
       { id: 'final', time: '1 min', title: 'Argentina 2022', line: 'The final, 18 December 2022, as the house lights come up.', go: { id: 'scene-final', or: FIVE }, worlds: ['final'] },
     ],
   },

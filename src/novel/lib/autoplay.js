@@ -3,7 +3,7 @@ import { sound } from './sound'
 import { CLEAR, DANCE_SPAN, LEVELS, chapterP } from '../cinema/movies'
 
 /*
- * Chapter Five's scenes playing themselves: one scene, or all seven in a row, at a film's pace instead of the
+ * Chapter Five's scenes playing themselves: one scene, or all ten in a row, at a film's pace instead of the
  * reader's scroll. It drives the page's scroll through the chapter in real time (the worlds are pure functions of
  * their progress, so this is the same picture a steady scroll gives), from where a scene is first seen clear of its
  * transition to where it hands over to the next. The dance runs at its routine's own speed, so its song stays in
@@ -16,7 +16,7 @@ import { CLEAR, DANCE_SPAN, LEVELS, chapterP } from '../cinema/movies'
  */
 export const ALL = LEVELS.map(l => l.name)
 // Seconds one whole walk through a world (its own p 0..1) takes; the dance's is its routine's, one second a second.
-const WALK = { swing: 24, dive: 22, landing: 13, chase: 15, vault: 15, final: 14 } // about 1.85x a steady read, with room for each theme to land
+const WALK = { swing: 24, dive: 22, landing: 13, chase: 15, vault: 15, bond: 14, trex: 15, kong: 16, final: 14 } // about 1.85x a steady read, with room for each theme to land
 const SEAM = 1.3 // seconds through a transition between two worlds
 const walkSeconds = name => (name === 'dance' ? (store.danceClock?.end ?? 34.4) / (DANCE_SPAN[1] - DANCE_SPAN[0]) : WALK[name])
 

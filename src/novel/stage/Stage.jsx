@@ -58,10 +58,7 @@ export default function Stage() {
         if (!alive) return
         await world.loadFilm(id).catch(() => {})
       }
-      // Then start fetching the journey's models, so they're in hand long before Three; it compiles while the reader pauses.
-      const build = () => alive && world.prepare('journey')
-      if (window.requestIdleCallback) requestIdleCallback(build, { timeout: 3000 })
-      else setTimeout(build, 1000)
+      // (Chapter Three is a film of its own now, film/journey.js: the 3D journey world is no longer fetched.)
     })
     if (scrollY > innerHeight * 1.6) start() // a reload part-way down: past the landing's middle (420svh, sticky: 0.5 is 1.6 screens)
 
@@ -93,6 +90,7 @@ export default function Stage() {
     // dir: which way the reader travels (1 down, -1 up), so Five prepares the world they are heading into.
     // It turns only after a quarter screen the other way, so a nudge doesn't swap what is kept.
     // landed: no scroll since the last jump (cleared by the reader's own scroll, unlike jumped).
+    let paperHeld = false // Chapter Three: the paper frame is drawn
     let lastFrame = 0, gliding = false, lastY = scrollY, snapUntil = 0, jumped = false, landed = false, dir = 1, turnY = scrollY
     const glide = now => {
       const y = scrollY
@@ -141,7 +139,7 @@ export default function Stage() {
       const sec = section(view)
       if (sec === 'work') world.loadFilm(PROJECT_IDS[workSlot(view.work).i])
       // Build the next chapter's world while the reader is paused, so its seam doesn't stall mid-scroll.
-      // In Three, keep the journey's late-loading dioramas warm before the arcade (prepare skips while compiling).
+      // In Three (a film that covers the stage), warm the arcade for Four (prepare skips while compiling).
       // In Four, the level on screen and the one after it (the next is built and compiled a level ahead),
       // and from its last level on, Five's first world (the pause at Four's end warms the swing, and on a
       // desktop the dive, so neither compiles over the push-in). In Five, in this order, the world on
@@ -152,7 +150,7 @@ export default function Stage() {
       const at = sec === 'four' ? levelAt(view.four) : sec === 'five' ? five.levelAt(view.five) : null, lv = at ? at.i : 0
       const ahead = (list, then = []) => list.slice(lv, lv + 2).map(l => l.name).concat(lv === list.length - 1 ? then : [])
       const near = (mobile ? [lv, lv + dir] : [lv, lv + dir, lv + 2 * dir, lv - dir]).filter(i => i >= 0 && i < five.LEVELS.length).map(i => five.LEVELS[i].name)
-      const todo = { work: ['journey'], three: ['journey', 'arcade'], four: ahead(LEVELS, KEEP.four), five: near, epilogue: [five.LAST] }[sec]
+      const todo = { work: [], three: ['arcade'], four: ahead(LEVELS, KEEP.four), five: near, epilogue: [five.LAST] }[sec]
       // Paused: the scroll has rested and the picture has glided to a stop, so a prepare step's hitch is not seen on a moving frame.
       const paused = now - scrolled > 400 && !gliding
       // Just after a jump into Five, only the world landed on (the ticket warmed it): its neighbours wait
@@ -190,7 +188,15 @@ export default function Stage() {
         idleAsk = true
         requestIdleCallback(() => { idleAsk = false; if (alive) for (const name of todo) world.prepare(name) }, { timeout: 1500 })
       }
-      world.render(st)
+      // Chapter Three is a film of its own (film/journey.js) that covers the screen. Above it as it rises (and
+      // under the chapter's title) the stage holds one frame of the bare paper Chapter Two washes to, then rests.
+      if (sec !== 'three') {
+        world.render(st)
+        paperHeld = false
+      } else if (!paperHeld) {
+        world.render(stateAt(Object.assign(Object.create(view), { three: 0, work: 0.9995 }), mouse, innerWidth / innerHeight))
+        paperHeld = true
+      }
       // A world reached before it was ready holds its seam's cover: after a moment, say so.
       heldAt = world.held ? heldAt || now : 0
       const wait = !!heldAt && now - heldAt > 300
@@ -201,8 +207,8 @@ export default function Stage() {
       store.camDist = world.camera.position.distanceTo(LENS)
     }
 
-    // GPU memory: Five's seven worlds are not all kept on the GPU (desktop estimates with world.debug.gpu(), MB:
-    // swing 61.5, dive 80.7, landing 96.4, chase 77, vault (measure once built), dance 80.7, final 29.5;
+    // GPU memory: Five's ten worlds are not all kept on the GPU (desktop estimates with world.debug.gpu(), MB:
+    // swing 61.5, dive 80.7, landing 96.4, kong 26, chase 77, vault (measure once built), dance 80.7, bond 68.4, trex 29.5, final 29.5;
     // journey 118, arcade 189): at most four of them on a desktop, two on a phone. While the reader is in Four, Five or the epilogue, a Five world outside what that section prepares
     // (the world on screen, the next, on a desktop the one after it and the one behind; in Four the first one or two, in the epilogue the last one or two)
     // is released, one per paused frame (in Five also per calm scrolling frame), the furthest behind the

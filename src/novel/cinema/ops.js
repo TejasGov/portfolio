@@ -11,7 +11,7 @@ import { loadTraveller, alohaLinear, sky, paintTexture } from './films/kit'
  * waiting on its pad with its rotors turning. A drone keeps station ahead of him. It is also the level
  * that ends the game: at p = 1 it plays on the cinema's screen while the camera backs out into the
  * hall, and fades there as the epilogue rises. He carries a rifle (public/cinema/ops/rifle.glb) in both hands:
- * at low ready on the move, raised to each target in turn, a short burst as it drops. Everything else is built
+ * at low ready on the move, raised to two of the targets (ENGAGE), a short burst as each drops. Everything else is built
  * in code: no models to load but the traveller and the rifle.
  *
  * CONTRACT (world.js, timeline.js and levels.js rely on it; do not change the export or its signature)
@@ -56,8 +56,10 @@ const PAD = [53, -1] // the helipad's centre (x, z)
 const ALLEY = [17, 27] // the dark stretch between the containers, where his night-vision is down
 const TOWER = [50, -15] // the watchtower, whose searchlight holds the helicopter
 const MOON = new THREE.Vector3(0.75, 0.38, -0.55).normalize() // toward the moon: ahead and behind the set, low
-// Pop-down steel targets beside the course: [x, z, yaw]. Each drops as he comes level with it.
+// Pop-down steel targets beside the course: [x, z, yaw]. He engages only ENGAGE (one in each yard): each of those
+// drops as he comes level with it; the rest stand, for another lane.
 const TARGETS = [[6.5, -4, -0.25], [10, -4.8, -0.2], [13.5, -3.6, -0.3], [19.6, -1.3, -0.1], [24, -1.3, -0.1], [30.5, -4.3, -0.25], [34, -5, -0.2], [37.5, -3.8, -0.3]]
+const ENGAGE = [2, 6]
 // Shipping containers: [x, y, z, yaw, colour].
 const BOXES = [
   [-3, 0, -10.5, 0.04, '#b5553f'], [3.4, 0, -10.6, -0.03, '#4f86b0'], [3.2, 2.59, -10.7, 0.06, '#aaa69a'], [9.9, 0, -10.4, 0, '#5f9a7a'], [16.4, 0, -10.8, 0.05, '#c79a45'], [16.2, 2.59, -10.6, -0.04, '#b5553f'],
@@ -380,6 +382,7 @@ export function createOps(renderer, { loader, mobile = false }) {
     TARGETS.forEach(([x, z, ry], i) => {
       leds.setMatrixAt(i, _m.makeTranslation(x + Math.cos(ry) * 0.22, 0.68, z - Math.sin(ry) * 0.22))
       leds.setColorAt(i, AMBER)
+      plates.setMatrixAt(i, _m.makeRotationFromEuler(_yxz.set(0, ry, 0)).setPosition(x, 0.62, z)) // standing: update() drops only the ones he engages
     })
     plates.frustumCulled = leds.frustumCulled = false // the plates move
     scene.add(plates, leds)
@@ -711,15 +714,74 @@ export function createOps(renderer, { loader, mobile = false }) {
     await step()
 
     // ------------------------------------------------------------ the traveller and his kit
-    const kitMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide })
+    // Nylon webbing, one PALS cell (1.5 in across, a 1 in strap and a 1 in gap down), multiplied over the kit's
+    // paint and used as its bump. Parts without webbing sample one plain texel of the strap (PLAIN).
+    const webbing = canvasTexture(64, 64, (g, w, h) => {
+      const img = g.createImageData(w, h)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const strap = y < 32
+        let k = strap ? (y < 2 || y > 29 ? 0.8 : 0.96) : y < 36 ? 0.5 : 0.7 // the strap, its rolled edges, the shadow it casts, the panel under it
+        if (strap && x < 3 && y > 3 && y < 28) k = 0.74 // the bar tack holding it down every 1.5 in
+        k += (rnd() - 0.5) * 0.05 + ((x + y) % 2 ? 0.012 : -0.012) // the weave
+        img.data.set([k * 255, k * 255, k * 255, 255], (y * w + x) * 4)
+      }
+      g.putImageData(img, 0, 0)
+    })
+    webbing.colorSpace = THREE.NoColorSpace // a multiplier, as painted
+    webbing.wrapS = webbing.wrapT = THREE.RepeatWrapping
+    webbing.anisotropy = mobile ? 2 : 4
+    const PLAIN = [0.5, 0.75]
+    const kitMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: webbing, bumpMap: webbing, bumpScale: 1.5, roughness: 0.93, metalness: 0, side: THREE.DoubleSide })
     const lensMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })
+    const plainUV = g => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, ...PLAIN); return g }
     /**
-     * His kit, our own design: a helmet with flip-down night-vision, a plate carrier with pouches, a radio
-     * and a small pack. Built around his rest pose (metres; y up, his front +z; head x ±0.11, y 1.45..1.72;
+     * A piece of soft kit in its own frame: painted, its edges worn lighter and greyer where `edge` (of the
+     * normal) says the surface turns, and UV'd in PALS cells (u across, v down; metres) or onto PLAIN.
+     */
+    function gear(geo, color, { edge = (x, y, z) => 1 - Math.max(x, y, z), worn = 0.35, molle = false, u = (x, z) => x + z } = {}) {
+      const g = part(geo, color), n = g.attributes.normal, p = g.attributes.position, c = g.attributes.color, uv = g.attributes.uv
+      for (let i = 0; i < p.count; i++) {
+        const w = worn * ss(0.12, 0.45, edge(Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))))
+        const r = c.getX(i), gr = c.getY(i), b = c.getZ(i), l = ((r + gr + b) / 3) * 1.5 + 0.02
+        c.setXYZ(i, lerp(r, l, w), lerp(gr, l, w), lerp(b, l, w))
+        if (molle) uv.setXY(i, u(p.getX(i), p.getZ(i)) / 0.0381, p.getY(i) / 0.0508)
+        else uv.setXY(i, ...PLAIN)
+      }
+      return g
+    }
+    const place = (g, x, y, z, ry = 0, rx = 0, rz = 0) => g.applyMatrix4(_m.makeRotationFromEuler(_e.set(rx, ry, rz)).setPosition(x, y, z))
+    /**
+     * A padded plate bag (or anything that lies on one): w × h, d thick, its inner face at z = 0, bent round a
+     * vertical axis r behind it and a little top to bottom, its front puffed, its top corners cut back by `cut`.
+     */
+    function plateBag(w, h, d, cut, r) {
+      const g = new THREE.BoxGeometry(w, h, d, 12, 8, 1), p = g.attributes.position
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y0 = p.getY(i), top = h / 2 - Math.max(0, Math.abs(x) - (w / 2 - cut)) * 1.2
+        const y = -h / 2 + ((y0 + h / 2) * (top + h / 2)) / h
+        let z = p.getZ(i) + d / 2
+        if (z > d / 2) z += 0.007 * (1 - ((2 * x) / w) ** 4) * (1 - ((2 * y0) / h) ** 4)
+        const a = x / r
+        p.setXYZ(i, (r + z) * Math.sin(a), y, (r + z) * Math.cos(a) - r - y * y * 0.4)
+      }
+      g.computeVertexNormals()
+      return g
+    }
+    /** A cummerbund side: an elliptical band hugging his waist (half axes a, b inside, t thick) from angle th0 to th1 (0 is his front), h tall, its top at y = 0. */
+    function band(a, b, t, h, th0, th1, n = 16) {
+      const pts = []
+      for (let i = 0; i <= n; i++) { const th = lerp(th0, th1, i / n); pts.push(new THREE.Vector2((a + t) * Math.sin(th), (b + t) * Math.cos(th))) }
+      for (let i = n; i >= 0; i--) { const th = lerp(th0, th1, i / n); pts.push(new THREE.Vector2(a * Math.sin(th), b * Math.cos(th))) }
+      return new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: h, bevelEnabled: false }).rotateX(Math.PI / 2)
+    }
+    /**
+     * His kit, our own design: a helmet with flip-down night-vision, and a plate carrier: front and back plate
+     * bags, a cummerbund, shoulder straps, a placard of three magazine pouches, pouches on its sides and a radio
+     * on its back. Built around his rest pose (metres; y up, his front +z, his left +x; head x ±0.11, y 1.45..1.72;
      * torso x ±0.2, y 0.98..1.36, z ±0.125), then each piece is handed to the bone it rides on.
      */
     function dress(you) {
-      const SHELL = '#8a9070', TRIM = '#565a48', WEB = '#7b8062', PACK = '#6b7058'
+      const SHELL = '#8a9070', TRIM = '#565a48', FABRIC = '#6a7058', POUCH = '#72785f', STRAP = '#55594a', HARD = '#3a3c36', LOOP = '#686c57'
       const helmet = [
         part(new THREE.SphereGeometry(0.158, 20, 8, 0, TAU, 0, Math.PI / 2).scale(1, 1.02, 1.2), SHELL, 0, 1.628, -0.008),
         part(new THREE.SphereGeometry(0.158, 16, 4, (Math.PI * 5) / 6, (Math.PI * 4) / 3, Math.PI / 2, Math.PI * 0.19).scale(1, 1.02, 1.2), SHELL, 0, 1.628, -0.008), // lower at the sides and back
@@ -727,15 +789,29 @@ export function createOps(renderer, { loader, mobile = false }) {
       ]
       const nvg = new THREE.Group() // hinged at the brow
       nvg.position.set(0, 1.685, 0.2)
-      nvg.add(new THREE.Mesh(mergeGeometries([part(box(0.03, 0.07, 0.03), TRIM, 0, -0.025, 0.012), part(box(0.1, 0.035, 0.04), TRIM, 0, -0.06, 0.03), ...[-1, 1].map(s => part(cyl(0.021, 0.024, 0.09, 10), TRIM, s * 0.034, -0.065, 0.055, 0, Math.PI / 2))]), kitMat))
+      nvg.add(new THREE.Mesh(plainUV(mergeGeometries([part(box(0.03, 0.07, 0.03), TRIM, 0, -0.025, 0.012), part(box(0.1, 0.035, 0.04), TRIM, 0, -0.06, 0.03), ...[-1, 1].map(s => part(cyl(0.021, 0.024, 0.09, 10), TRIM, s * 0.034, -0.065, 0.055, 0, Math.PI / 2))])), kitMat))
       nvg.add(new THREE.Mesh(mergeGeometries([-1, 1].map(s => part(new THREE.CircleGeometry(0.019, 10), '#3dff8a', s * 0.034, -0.065, 0.101, 0, 0, 0, 1.6))), lensMat))
+      // The plate bags bend round an axis 0.4 m behind each plate's inner face (z = ∓0.288); what rides on them bends round the same axis.
+      const bag = { edge: (x, y, z) => 1 - z, molle: true }, pouch = (w, h, d, r = 0.012) => new RoundedBoxGeometry(w, h, d, 2, r)
+      const front = (g, xo, y, r) => place(g, r * Math.sin(xo / r), y, -0.288 + r * Math.cos(xo / r), xo / r)
+      const back = (g, xo, y, r) => place(g, r * Math.sin(xo / r), y, 0.288 - r * Math.cos(xo / r), Math.PI - xo / r)
       const vest = [
-        part(new RoundedBoxGeometry(0.37, 0.37, 0.065, 2, 0.02), WEB, 0, 1.19, 0.14), part(new RoundedBoxGeometry(0.37, 0.37, 0.065, 2, 0.02), WEB, 0, 1.19, -0.14),
-        part(box(0.04, 0.2, 0.25), WEB, -0.205, 1.12, 0), part(box(0.04, 0.2, 0.25), WEB, 0.205, 1.12, 0), part(box(0.075, 0.035, 0.3), WEB, -0.115, 1.385, 0), part(box(0.075, 0.035, 0.3), WEB, 0.115, 1.385, 0),
-        ...[-0.097, 0, 0.097].map(px => part(new RoundedBoxGeometry(0.08, 0.135, 0.05, 2, 0.015), TRIM, px, 1.085, 0.19)), part(new RoundedBoxGeometry(0.2, 0.09, 0.035, 2, 0.012), TRIM, 0, 1.275, 0.185),
-        part(new RoundedBoxGeometry(0.25, 0.26, 0.1, 2, 0.03), PACK, -0.03, 1.16, -0.215), part(box(0.07, 0.17, 0.045), TRIM, 0.12, 1.25, -0.2), part(cyl(0.006, 0.006, 0.36, 5), TRIM, 0.135, 1.5, -0.2),
+        place(gear(plateBag(0.29, 0.33, 0.03, 0.06, 0.4), FABRIC, bag), 0, 1.195, 0.112), place(gear(plateBag(0.29, 0.34, 0.03, 0.05, 0.4), FABRIC, bag), 0, 1.2, -0.112, Math.PI),
+        place(gear(plateBag(0.25, 0.12, 0.022, 0, 0.433), FABRIC, bag), 0, 1.075, 0.145), place(gear(plateBag(0.15, 0.06, 0.004, 0, 0.433), LOOP, { worn: 0 }), 0, 1.29, 0.145), // the placard, the loop field for a name tape
+        place(gear(plateBag(0.25, 0.27, 0.032, 0.03, 0.437), POUCH, bag), 0, 1.17, -0.149, Math.PI), // a zip-on back panel
+        ...[0.62 - Math.PI, 0.62].map(th => place(gear(band(0.208, 0.135, 0.016, 0.15, th, th + Math.PI - 1.24), FABRIC, { edge: (x, y) => y, molle: true, u: (x, z) => Math.atan2(x, z) * 0.18 }), 0, 1.18, 0)), // the cummerbund, under the plates' edges
+        ...[-1, 1].map(s => gear(new THREE.ExtrudeGeometry(new THREE.Shape([[-0.03, -0.006], [0.03, -0.006], [0.03, 0.006], [-0.03, 0.006]].map(([a, b]) => new THREE.Vector2(a, b))),
+          { steps: 16, bevelEnabled: false, extrudePath: new THREE.CatmullRomCurve3([[1.335, 0.112], [1.385, 0.085], [1.405, 0], [1.385, -0.085], [1.335, -0.112]].map(([y, z]) => new THREE.Vector3(s * 0.1, y, z))) }), STRAP, { worn: 0 })), // the shoulder straps
+        ...[-1, 1].map(s => place(gear(box(0.034, 0.016, 0.006), HARD, { worn: 0 }), s * 0.1, 1.316, 0.127)), // their buckles
+        place(gear(pouch(0.045, 0.1, 0.085), POUCH), 0.2465, 1.095, 0.005), place(gear(pouch(0.049, 0.03, 0.089, 0.01), POUCH), 0.248, 1.14, 0.005), // a pouch on each side
+        place(gear(pouch(0.04, 0.085, 0.07), POUCH), -0.244, 1.1, -0.03), place(gear(box(0.042, 0.008, 0.072), STRAP, { worn: 0 }), -0.245, 1.12, -0.03),
+        back(gear(pouch(0.065, 0.13, 0.045), POUCH), 0.075, 1.215, 0.4985), back(gear(box(0.045, 0.025, 0.03), HARD, { worn: 0 }), 0.075, 1.2925, 0.4985), // the radio
+        place(gear(cyl(0.0045, 0.0035, 0.34, 5), HARD, { worn: 0 }), 0.09, 1.46, -0.21, 0, 0, -0.08),
+        place(gear(new THREE.TorusGeometry(0.03, 0.007, 5, 10, Math.PI), STRAP, { worn: 0 }), 0, 1.335, -0.14, 0, -0.5), // the drag handle
       ]
-      const pieces = [['Head', new THREE.Mesh(mergeGeometries(helmet), kitMat)], ['Head', nvg], ['Spine01', new THREE.Mesh(mergeGeometries(vest), kitMat)],
+      // Three magazine pouches on the placard, flaps down, a pull tab on each.
+      for (const xo of [-0.08, 0, 0.08]) vest.push(front(gear(pouch(0.07, 0.115, 0.042), POUCH), xo, 1.07, 0.483), front(gear(pouch(0.074, 0.032, 0.046, 0.01), POUCH), xo, 1.122, 0.485), front(gear(box(0.02, 0.012, 0.004), STRAP, { worn: 0 }), xo, 1.1, 0.508))
+      const pieces = [['Head', new THREE.Mesh(plainUV(mergeGeometries(helmet)), kitMat)], ['Head', nvg], ['Spine01', new THREE.Mesh(mergeGeometries(vest), kitMat)],
         ['Head', new THREE.Mesh(part(box(0.03, 0.015, 0.01), '#3dff8a', 0, 1.6, -0.2, 0, 0, 0, 1.4), lensMat)]] // a marker light on the back of the helmet
       for (const [, m] of pieces) { you.root.add(m); m.traverse(o => { o.castShadow = !!o.isMesh }) }
       you.root.updateMatrixWorld(true)
@@ -970,7 +1046,7 @@ export function createOps(renderer, { loader, mobile = false }) {
       g.beginPath(); g.roundRect(0, 4, 256, 40, 6); g.fill()
       g.fillStyle = '#ecfff7'
       g.font = MONO(25)
-      g.fillText('TARGETS ' + v + '/' + TARGETS.length, 14, 33)
+      g.fillText('TARGETS ' + v + '/' + ENGAGE.length, 14, 33)
     })
     tally.tex.colorSpace = THREE.NoColorSpace // as painted: through the frame's missing encode an sRGB read came out dim grey-teal
     const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: dist.tex, sizeAttenuation: false, ...hudBits, opacity: 0 }))
@@ -1012,10 +1088,10 @@ export function createOps(renderer, { loader, mobile = false }) {
       const x = (LENGTH * f) / 0.9, z = pathZ(x), slope = (pathZ(x + 0.1) - pathZ(x - 0.1)) / 0.2
       const end = ss(0.8, 0.97, p)
       const nv = ss(ALLEY[0], ALLEY[0] + 1.6, x) * (1 - ss(ALLEY[1] - 1.6, ALLEY[1], x))
-      // The target he covers: raised to it as it comes up, lowered once it is down.
-      let ka = 0, ti = 0
-      for (let i = 0; i < TARGETS.length; i++) {
-        const T0 = TARGETS[i][0], k = ss(T0 - 3.7, T0 - 3.0, x) * (1 - ss(T0 - 1.5, T0 - 0.5, x))
+      // The target he covers: raised to it over a metre and a half of walk, lowered as slowly once it is down.
+      let ka = 0, ti = ENGAGE[0]
+      for (const i of ENGAGE) {
+        const T0 = TARGETS[i][0], k = ss(T0 - 4.5, T0 - 3.0, x) * (1 - ss(T0 - 1.3, T0 + 0.3, x))
         if (k > ka) { ka = k; ti = i }
       }
       const ks = ss(0.9, 0.94, p) // at the pad the rifle goes to its sling and his hands are free to wave
@@ -1060,8 +1136,8 @@ export function createOps(renderer, { loader, mobile = false }) {
       stars.position.copy(camera.position)
 
       // He walks while the scroll moves him and stands when it rests; at the pad he turns to you and waves.
-      // He fires a short burst at each target as it comes up (stepping forward past its mark only), just before it drops.
-      for (let i = 0; i < TARGETS.length; i++) {
+      // He fires a short burst at each target he engages as it comes up (stepping forward past its mark only), just before it drops.
+      for (const i of ENGAGE) {
         const mark = TARGETS[i][0] - SHOT
         if (lastX < mark && x >= mark && x - lastX < 1.5) { shotAt = t; shotI = i }
       }
@@ -1143,9 +1219,9 @@ export function createOps(renderer, { loader, mobile = false }) {
         out.here = you.root.position
       }
 
-      // Targets drop as he comes level with each, with a little rebound, and stand again if you scroll back.
+      // His targets drop as he comes level with each, with a little rebound, and stand again if you scroll back.
       let down = 0, moved = false
-      for (let i = 0; i < TARGETS.length; i++) {
+      for (const i of ENGAGE) {
         const T = TARGETS[i], k = ss(T[0] - 2.4, T[0] - 0.4, x)
         if (k >= 0.5) down++
         if (k === fallen[i]) continue

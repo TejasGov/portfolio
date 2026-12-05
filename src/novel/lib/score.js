@@ -9,6 +9,10 @@
  * A cue: { bpm, beats, loop, gain, events: [{ b, i, n, d, v }] } (beat, instrument, midi note(s), beats, 0..1).
  * The scheduler looks 150 ms ahead every 25 ms, so a tab in the background never drops notes it has queued.
  */
+import SPY from './cues/spy'
+import JUNGLE from './cues/jungle'
+import KAIJU from './cues/kaiju'
+
 const hz = n => 440 * 2 ** ((n - 69) / 12)
 const cache = new WeakMap()
 
@@ -404,13 +408,19 @@ const KNIGHT = cue(136, 64, put => {
   }
 }, { loop: true, gain: 0.42, wet: 0.3 })
 
-export const CUES = { bye: BYE, web: WEB, assemble: ASSEMBLE, vault: VAULT, knight: KNIGHT }
+// More tributes written note by note from transcriptions (each credits its source in its file's note): each lives in
+// lib/cues/ as { bpm, beats, write, opts }.
+const own = c => cue(c.bpm, c.beats, put => c.write(put, chord), c.opts)
+export const CUES = { bye: BYE, web: WEB, assemble: ASSEMBLE, vault: VAULT, knight: KNIGHT, spy: own(SPY), jungle: own(JUNGLE), kaiju: own(KAIJU) }
 export const CUE_NAMES = {
   web: 'Spider-Man (1967 theme, Webster and Harris)',
   assemble: 'The Avengers (Alan Silvestri)',
   vault: 'Mission: Impossible (Lalo Schifrin)',
   knight: 'The Dark Knight (Hans Zimmer and James Newton Howard)',
   bye: 'Deadpool: the dance groove (in step with the routine)',
+  spy: 'James Bond (Monty Norman, John Barry)',
+  jungle: 'Jurassic Park (John Williams)',
+  kaiju: 'Godzilla (Akira Ifukube)',
 }
 
 // Self-check: every event names an instrument, and the dance cue's last pose lands on the routine's 99th beat.
