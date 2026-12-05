@@ -1,16 +1,15 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { loadTraveller, alohaLinear, loadClips } from './films/kit'
+import { loadTraveller, alohaLinear, loadClips, holdIn } from './films/kit'
 
 /*
  * Chapter Five, world 8: the T. rex (Jurassic Park, a fan's homage to a famous night, not a copy of it).
  * Night and heavy rain at a jungle's edge: huge trunks, tree ferns and big-leaved undergrowth, a muddy
  * tour road with puddles, a tall electric fence on concrete posts (sagging cables, a generic warning sign;
- * no park name or logo anywhere) and a generic open tour jeep, its headlights on. The animal is built
- * here, procedurally: one skinned mesh swept from cross-sections along its bone chain (skull and jaw,
- * neck, a deep torso, a thick tail; legs with real tyrannosaur proportions and tiny arms), a scaly skin
- * from a procedural normal map (DataTexture, its alpha the scales' height), wet and mottled in the shader.
+ * no park name or logo anywhere) and a generic open tour jeep, its headlights on. The animal is a Meshy
+ * model rigged in Blender (public/cinema/trex/trex.glb, trex_m.glb on a phone; see loadRex), posed here
+ * from the gait and the beats, its hide wet with rain streaks in the shader.
  * He is in his own clothes (the traveller, his aloha shirt), the run from the henchman's clip (same rig),
  * the crouch, the dive and the lying low posed by hand.
  * Played for dread: underexposed, one hard source a shot, the animal mostly unseen (the mesh as a silhouette), and
@@ -211,7 +210,7 @@ const WIDE = [
   [0.19, 0.3, [4.5, 1.0, 4.3], [4.75, 1.05, 4.0], [7.2, 3.3, -0.6], [7.1, 3.5, -0.6], null, 50], // low under the cables: they bow under a weight in the dark; an eye
   [0.3, 0.43, [-0.3, 1.4, 6.0], [-0.22, 1.4, 5.95], [9, 1.7, 3.6], [9, 1.6, 4.4], null, 52], // the driver's seat, out through the glass: a huge shape crosses the headlights
   [0.43, 0.47, [13.2, 0.55, 9.4], [12.8, 0.55, 9.7], [3.6, 2.7, 3.8], [3.6, 2.7, 4.1], null, 46], // across the road: only the strike shows it, black
-  [0.47, 0.525, [3.4, 0.6, 8.4], [3.3, 0.62, 8.2], [3.4, 1.9, 6.0], [3.0, 1.6, 6.0], 'head', 50, 0.6], // low by the hood: its breath steams into the beam
+  [0.47, 0.525, [0.3, 2.3, 8.0], [0.45, 2.25, 7.8], [2.8, 2.9, 5.2], [2.7, 2.7, 5.2], 'head', 40, 0.8], // over the hood, three-quarter on its head: its breath steams into the beam
   [0.525, 0.574, [-0.2, 1.22, 6.6], [-0.19, 1.22, 6.59], EYE_IN, EYE, 'slide', 8], // THE shot: its eye, through the beaded glass, out of the dark
   [0.574, 0.6, [0.1, 1.38, 6.62], [0.16, 1.36, 6.56], [0.62, 1.23, 6.43], [0.62, 1.22, 6.43], null, 30], // the roar, off-frame: the cup's water explodes
   [0.6, 0.7, [0.6, 1.7, 26], [0.6, 1.7, 25.2], [1.6, 2.2, 9], [1.4, 2.1, 11], 'man', 32, 0.3], // long lens in the clearing: he bolts, a shape behind
@@ -224,7 +223,7 @@ const TALL = [
   [0.19, 0.3, [5.3, 0.6, 3.9], [5.5, 0.65, 3.6], [6.9, 3.4, -0.4], [6.9, 3.7, -0.4], null, 60],
   [0.3, 0.43, [-0.3, 1.4, 6.0], [-0.22, 1.4, 5.95], [8, 1.6, 4.0], [8, 1.5, 4.8], null, 66],
   [0.43, 0.47, [13.0, 0.5, 11.2], [12.7, 0.5, 11.4], [5.4, 2.8, 2.6], [5.3, 2.8, 2.9], null, 64],
-  [0.47, 0.525, [3.6, 0.6, 8.8], [3.5, 0.62, 8.6], [3.4, 1.9, 6.0], [3.0, 1.6, 6.0], 'head', 62, 0.6],
+  [0.47, 0.525, [0.3, 2.3, 8.0], [0.45, 2.25, 7.8], [2.8, 2.9, 5.2], [2.7, 2.7, 5.2], 'head', 56, 0.8],
   [0.525, 0.574, [-0.2, 1.22, 6.6], [-0.19, 1.22, 6.59], EYE_IN, EYE, 'slide', 14],
   [0.574, 0.6, [0.2, 1.48, 6.6], [0.24, 1.46, 6.56], [0.62, 1.21, 6.43], [0.62, 1.2, 6.43], null, 42],
   [0.6, 0.7, [0.7, 2.1, 25.5], [0.7, 2.1, 24.8], [2.6, 1.8, 9], [2.4, 1.8, 11], 'man', 42, 0.12],
@@ -243,7 +242,7 @@ const KEYS = [
   [[2.6, 1.3, 6.4], [7.0, 2.6, -0.5], 140, HALOGEN, 0.42, 0, 0],
   [[2.3, 0.95, 6.2], [14, 0.6, 4.6], 260, HALOGEN, 0.5, 0, 0],
   [[-14, 26, -20], [6.0, 1.5, 3.5], 2600, MOON, 0.35, 1, 0],
-  [[4.8, 0.35, 7.6], [3.2, 1.2, 6.0], 14, HALOGEN, 0.5, 0, 0],
+  [[2.0, 1.3, 7.2], [2.8, 2.9, 5.2], 20, HALOGEN, 0.5, 0, 0],
   [[4.4, 0.3, 7.2], EYE, 34, '#f4ecdc', 0.16, 0, 28],
   [[2.6, 2.9, 7.6], [0.6, 1.15, 6.45], 55, MOON, 0.4, 0, 0],
   [[3, 16, -6], [2.0, 1.5, 12], 450, MOON, 0.45, 0, 0],
@@ -338,12 +337,14 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
   // ---- the camera: a table of shots, followed things mixed into the look
   const _cp = new THREE.Vector3(), _lk = new THREE.Vector3(), _f = new THREE.Vector3()
   const shot = { i: 0 }
+  const EYE_V = new THREE.Vector3(...EYE), _qr = new THREE.Quaternion()
   const follow = { head: new THREE.Vector3(2.4, 2.2, 6.1), rex: new THREE.Vector3(4, 3, 30), man: new THREE.Vector3(-1, 1.2, 12) }
   const shotOf = (p, portrait) => {
     const list = portrait ? TALL : WIDE
     let s = list[0]
     for (let i = 1; i < list.length; i++) if (p >= list[i][0]) s = list[i]
-    return s
+    // the phone has no SDF eye: the breath shot holds on its head at the glass instead
+    return mobile && s[6] === 'slide' ? list[list.indexOf(s) - 1] : s
   }
   const aim = (p, portrait, t, still, shake = 0) => {
     const s = shotOf(p, portrait)
@@ -385,6 +386,8 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
       t0 = performance.now()
     }
     const loads = Promise.all([loadTraveller(loader), loadClips(loader, '/cinema/dance/henchman.glb')])
+    const rexLoad = loadRex(loader, mobile)
+    rexLoad.catch(() => {})
     loads.catch(() => {})
     const T = { value: 0 } // seconds, shared by every shader that moves on its own
 
@@ -1149,18 +1152,18 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
     await step()
 
     // ------------------------------------------------------------ the animal
-    const rex = await buildRex(step, mobile)
-    // The desktop draws the animal ray-marched (rexImpostor); the swept mesh stays as its shadow (and is the phone's animal).
+    const rex = await rexLoad
+    // the eye close-up alone is ray-marched (rexImpostor, desktop); the model is the animal everywhere else
     const imp = mobile ? null : rexImpostor(rex, T)
-    scene.add(rex.mesh, rex.hard)
-    const eyes = [-1, 1].map(s2 => {
+    scene.add(rex.group)
+    const eyes = rex.eyesL.map(at => {
       const e = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTex, color: new THREE.Color(0, 0, 0), ...ADD, fog: false }))
-      e.position.set(s2 * 0.44, 0.22, 0.42).applyMatrix4(rex.headM).sub(new THREE.Vector3(...REST.head))
+      e.position.copy(at)
       e.scale.setScalar(0.16)
-      rex.bones.head.add(e)
+      holdIn(rex.bones.head, e) // (sized in metres whatever the bone's scale)
       return e
     })
-    if (imp) scene.add(imp.mesh) // drawn only where its head is close (KEYS' steps); the mesh is the silhouette elsewhere
+    if (imp) scene.add(imp.mesh)
     await step()
 
     // ------------------------------------------------------------ him
@@ -1477,32 +1480,33 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
       const runK = RUNK(p), phi = phiAt(p)
       const R = rex.bones
       rex.reset()
+      REX_T.value = t
       // the hold: lowered to the jeep, roaring, then up and round after him
       const lower = ss(0.47, 0.52, p) * (1 - 0.55 * ss(0.563, 0.585, p)) * (1 - ss(0.6, 0.64, p)) // down to the glass; back into the dark
       const roar = ss(ROAR[0], ROAR[0] + 0.012, p) * (1 - ss(ROAR[1] - 0.012, ROAR[1], p))
       const bob = lerp(0.07, 0.15, runK) * (0.5 + 0.5 * Math.cos(4 * PI * (phi - 0.18)))
-      const hipY = REST.root[1] - bob - lower * 0.3 + roar * 0.05
-      R.root.position.set(_m2[0], hipY, _m2[1])
+      const hipY = rex.hipH - bob - lower * 0.3 + roar * 0.05
+      rex.group.position.set(_m2[0], hipY, _m2[1])
       // leaning into the run; down to the jeep (the tail comes up to balance the head going down)
       const pitch = runK * 0.2 + lower * 0.2 - roar * 0.04 + Math.sin(2 * PI * phi * 2) * 0.015
-      R.root.quaternion.setFromEuler(E.set(pitch, yaw + Math.sin(2 * PI * phi) * 0.05 * (1 - lower), Math.sin(2 * PI * (phi - 0.18)) * 0.03, 'YXZ'))
+      rex.group.quaternion.setFromEuler(E.set(pitch, yaw + Math.sin(2 * PI * phi) * 0.05 * (1 - lower), Math.sin(2 * PI * (phi - 0.18)) * 0.03, 'YXZ'))
       const breath = still ? 0 : Math.sin(t * 1.9) * 0.5 + 0.5
       // the tail: a slow wave down it, counter to the hips, lifted as the head goes down
       for (let i = 0; i < R.tail.length; i++) {
         const k = (i + 1) / R.tail.length
         const sway = Math.sin(2 * PI * phi - k * 1.6) * (0.06 + 0.07 * runK) * (0.4 + k) + (still ? 0 : Math.sin(t * 0.7 - k * 2) * 0.03 * k)
-        R.tail[i].quaternion.setFromEuler(E.set(-lower * 0.04 - 0.01 + (still ? 0 : Math.sin(t * 0.5 - k) * 0.01), -sway, 0))
+        rex.rel(R.tail[i], _qr.setFromEuler(E.set(-lower * 0.04 - 0.01 + (still ? 0 : Math.sin(t * 0.5 - k) * 0.01), -sway, 0)))
       }
-      R.spine.quaternion.setFromEuler(E.set(lower * 0.05 - breath * 0.01, -Math.sin(2 * PI * phi) * 0.03, 0))
-      R.chest.quaternion.setFromEuler(E.set(lower * 0.06, -Math.sin(2 * PI * phi) * 0.02, 0))
-      rex.mesh.updateMatrixWorld(true)
+      rex.rel(R.spine, _qr.setFromEuler(E.set(lower * 0.05 - breath * 0.01, -Math.sin(2 * PI * phi) * 0.03, 0)))
+      rex.rel(R.chest, _qr.setFromEuler(E.set(lower * 0.06 + breath * 0.012, -Math.sin(2 * PI * phi) * 0.02, 0)))
+      rex.group.updateMatrixWorld(true)
       // the head's target: ahead, then the jeep's lights, its hood, him
-      const ahead = _tg.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(14).add(R.root.position).setY(2.8)
+      const ahead = _tg.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(14).add(rex.group.position).setY(2.8)
       if (p > 0.38) ahead.lerp(_t.set(2.3, 2.4, 6.2), ss(0.4, 0.46, p)) // the lamps
       if (p > 0.46) ahead.lerp(_t.set(0.0, 1.8, 4.2), ss(0.47, 0.53, p)) // down over the hood to the glass, looking along it past the passenger
       MAN(p, _m2)
       if (p > 0.58) ahead.lerp(_t.set(_m2[0], 1.2, _m2[1] + 1.5), ss(0.6, 0.63, p) * (1 - ss(0.8, 0.84, p)))
-      if (p > 0.8) { ahead.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(20).add(R.root.position).setY(3); }
+      if (p > 0.8) { ahead.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(20).add(rex.group.position).setY(3); }
       follow.head.copy(R.head.getWorldPosition(_hp)).addScaledVector(_fw.set(Math.sin(yaw), 0, Math.cos(yaw)), 0.6)
       // distribute the turn to the target down the neck: yaw and pitch relative to the chest
       R.neck[0].getWorldPosition(_h)
@@ -1514,18 +1518,19 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
       const jitter = still ? 0 : (Math.sin(t * 0.83) * Math.sin(t * 2.3) * 0.05) * (1 - roar) * (1 - ss(0.515, 0.525, p) * (1 - ss(0.563, 0.57, p))) // held still, staring, at the glass
       const shakeR = still ? 0 : roar * Math.sin(t * 11) * 0.06
       const nk = [0.35, 0.3, 0.2]
-      for (let i = 0; i < 3; i++) R.neck[i].quaternion.setFromEuler(E.set((pitchRel - 0.08) * nk[i] + lower * [0.55, 0.32, -0.05][i] - roar * [0.1, 0.05, 0][i] + runK * [0.3, 0.16, 0.0][i] * (1 - ss(0.84, 0.9, p)), (yawRel + jitter) * nk[i], shakeR * 0.5, 'YXZ'))
-      R.head.quaternion.setFromEuler(E.set((pitchRel - 0.08) * 0.15 - lower * 0.25 - roar * 0.28, (yawRel + jitter) * 0.15 + shakeR, shakeR * 0.6, 'YXZ'))
-      // the jaw: breathing through a parted mouth, wide for the roar, open as it runs
-      const pant = still ? 0.03 : 0.02 + 0.025 * breath
-      R.jaw.quaternion.setFromAxisAngle(_v.set(1, 0, 0), pant + roar * (0.72 + (still ? 0 : Math.sin(t * 13) * 0.04)) + runK * 0.38 * (1 - ss(0.86, 0.9, p)) + ss(0.6, 0.62, p) * (1 - ss(0.66, 0.7, p)) * 0.3)
+      for (let i = 0; i < 3; i++) rex.rel(R.neck[i], _qr.setFromEuler(E.set((pitchRel - 0.08) * nk[i] + lower * [0.55, 0.32, -0.05][i] - roar * [0.1, 0.05, 0][i] + runK * [0.3, 0.16, 0.0][i] * (1 - ss(0.84, 0.9, p)), (yawRel + jitter) * nk[i], shakeR * 0.5, 'YXZ')))
+      rex.rel(R.head, _qr.setFromEuler(E.set((pitchRel - 0.08) * 0.15 - lower * 0.08 - roar * 0.28, // (more lift crushes the throat skin into folds)
+         (yawRel + jitter) * 0.15 + shakeR, shakeR * 0.6, 'YXZ')))
+      // the jaw: the lips are uncut skin (a lipped animal), so it only ever parts a little: breathing, the roar (off-frame), the run
+      const pant = still ? 0.01 : 0.005 + 0.01 * breath
+      rex.rel(R.jaw, _qr.setFromAxisAngle(_v.set(1, 0, 0), pant + roar * (0.04 + (still ? 0 : Math.sin(t * 13) * 0.005)) + runK * 0.035 * (1 - ss(0.86, 0.9, p)) + ss(0.6, 0.62, p) * (1 - ss(0.66, 0.7, p)) * 0.015))
       // the arms: held up under the chest, flexing a little with its stride
       for (const s of [0, 1]) {
         const a = R.arms[s]
-        a[0].quaternion.setFromEuler(E.set(-0.2 + Math.sin(2 * PI * phi + s * PI) * 0.06, 0, (s ? -1 : 1) * 0.15))
-        a[1].quaternion.setFromEuler(E.set(-0.3 - roar * 0.25, 0, 0))
+        rex.rel(a[0], _qr.setFromEuler(E.set(Math.sin(2 * PI * phi + s * PI) * 0.08, 0, 0)))
+        rex.rel(a[1], _qr.setFromEuler(E.set(-roar * 0.35, 0, 0)))
       }
-      rex.mesh.updateMatrixWorld(true)
+      rex.group.updateMatrixWorld(true)
       // the legs: each foot on its own plant (or swinging to the next), the ankle behind and above the ball
       let thud = 0, near = 0
       for (let s = 0; s < 2; s++) {
@@ -1534,16 +1539,16 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
         const lift = f.swing > 0 ? Math.sin(PI * f.swing) : 0
         // the metatarsus: 55 degrees off the ground in stance, up as the heel lifts, hanging as it swings
         const ang = f.swing > 0 ? lerp(1.35, 0.95, f.swing) : lerp(0.95, 1.25, ss(0.55, 1, f.stance))
-        const ballY = f.ball.y + 0.06
-        _tg.copy(f.ball).setY(ballY).addScaledVector(_fw, -Math.cos(ang) * 0.61)
-        _tg.y += Math.sin(ang) * 0.61
+        const ballY = f.ball.y + rex.ballH
+        _tg.copy(f.ball).setY(ballY).addScaledVector(_fw, -Math.cos(ang) * rex.metaLen)
+        _tg.y += Math.sin(ang) * rex.metaLen
         L[0].getWorldPosition(_h)
         _pole.copy(_fw).multiplyScalar(2).addScaledVector(UP, -0.4)
         twoBone(L[0], L[1], L[2], _tg, _pole)
         pointBone(L[2], L[3], _t.copy(f.ball).setY(ballY))
         // the toes: flat on the mud in stance, curled down in the swing
-        _t.copy(f.ball).setY(ballY).addScaledVector(_fw, 0.5)
-        _t.y -= lift * 0.35 + (f.swing > 0 ? 0 : 0.06)
+        _t.copy(f.ball).setY(ballY).addScaledVector(_fw, rex.toeLen)
+        _t.y -= lift * 0.3 + (f.swing > 0 ? 0 : rex.ballH - 0.05)
         pointBone(L[3], L[4], _t)
         // a footfall: how hard and how lately (a thud rings for a while after)
         const since = p - f.down
@@ -1556,12 +1561,11 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
         mudU.uFoot.value[s].set(f.a.x, 0, f.a.z, f.swing > 0 ? 9 : age)
       }
       mudU.uRun.value = runK
-      rex.breath(breath * 0.035 + ss(0.5, 0.525, p) * (1 - roar) * 0.06, roar * 0.09 + breath * 0.01)
       R.head.getWorldPosition(_hd)
       follow.rex.copy(R.chest.getWorldPosition(_t))
       // the spray off its breath, from the mouth along the snout
       rex.mouth(_hp, _fw)
-      imp?.update(breath * 0.035 + ss(0.5, 0.525, p) * (1 - roar) * 0.06, roar)
+      imp?.update(EYE_V)
       sprayU.uMouth.value.copy(_hp)
       sprayU.uDir.value.copy(_fw)
       // the roar's spray; before it, its breath steaming into the beam
@@ -1570,7 +1574,7 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
       sprayU.uSpeed.value = roar > 0.02 ? 1 : 0.1
       sprayU.uGrav.value = roar > 0.02 ? 1 : -0.05
       // how near the thuds are to the jeep and the fence
-      const dist = Math.hypot(R.root.position.x - JEEP.x, R.root.position.z - JEEP.z)
+      const dist = Math.hypot(rex.group.position.x - JEEP.x, rex.group.position.z - JEEP.z)
       const loud = thud * clamp01(1.4 - dist / 26)
 
       // ---- the fence: twitching, pushed, parting; the sign
@@ -1715,15 +1719,11 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
         const on = K[6] > 0
         imp.mesh.visible = on
         imp.uniforms.uSteps.value = K[6] || 1
-        const eyeShot = shot.i === 5
-        imp.uniforms.uFocus.value.set(...EYE, eyeShot ? 0.8 : 1e4) // the eye close-up marches only round the eye
-        imp.uniforms.uDetail.value = eyeShot ? 1 : 0
-        imp.uniforms.uInflate.value = eyeShot ? 0.14 : INFLATE // a thinner shell round the eye: fewer pixels, shorter marches
         // the eye: the pupil narrows in the light, the third lid sweeps across, a slow blink
         imp.uniforms.uPupil.value = lerp(0.5, 0.13, ss(0.53, 0.546, p))
         imp.uniforms.uNict.value = ss(0.549, 0.553, p) * (1 - ss(0.555, 0.559, p))
         imp.uniforms.uBlink.value = ss(0.558, 0.562, p) * (1 - ss(0.564, 0.569, p))
-        rex.mesh.visible = rex.hard.visible = !on
+        for (const m of rex.meshes) m.visible = !on
       }
       for (const s of [0, 1]) {
         lampU.uLP.value[s + 1].copy(lamps[s].position)
@@ -1769,501 +1769,98 @@ export function createTrex(renderer, { loader, mobile = false } = {}) {
   return { scene, camera, update: (state, t, aspect) => (run ? run(state, t, aspect) : frame(state, aspect)), get built() { return !!run } }
 }
 
-// ======================================================================== the animal, built here
+// ======================================================================== the animal: the rigged model
 /*
- * Proportions from the big adult skeletons (about 12.3 m long, the hips ~3.2 m up, the skull ~1.45 m long,
- * deep and broad behind the eyes): a horizontal body balanced over the hips, the head held about as high as
- * the back, a thick tail straight out behind, digitigrade legs (femur ~1.3 m, tibia ~1.35, metatarsus ~0.6,
- * three toes forward and a small dewclaw), arms under a metre with two clawed fingers. It faces +z, its left
- * +x, the ground under its hips at the origin; every bone's rest orientation is the identity.
+ * public/cinema/trex/trex.glb (trex_m.glb on a phone): a Meshy model, rigged in Blender (scratchpad rig.py: heat
+ * weights, the lower jaw rigid on the jaw and the skull and upper teeth on the head, the lips cut apart and a dark
+ * lining inside the mouth, compress.py to Draco and WebP). Metres, facing +z, its left +x, the ground at y 0, the hip
+ * joints over the origin, bound in its own mid-stride pose. Bones: root, tail0..7, spine, chest, neck0..2, head, jaw,
+ * thigh/shin/meta/toe/tip L and R, arm/fore/hand/finger L and R. trex.js poses it by rotations relative to each bone's
+ * rest (rel), so the bind pose's stride doesn't matter, and by two-bone IK on the legs.
  */
-const REST = {
-  root: [0, 3.2, 0],
-  tail: [[0, 3.16, -0.8], [0, 3.17, -1.7], [0, 3.14, -2.6], [0, 3.08, -3.5], [0, 3.0, -4.4], [0, 2.92, -5.3], [0, 2.84, -6.1], [0, 2.76, -6.8]],
-  tailEnd: [0, 2.7, -7.3],
-  spine: [0, 3.05, 0.9], chest: [0, 2.95, 1.9],
-  neck: [[0, 3.15, 2.7], [0, 3.45, 3.05], [0, 3.62, 3.4]],
-  head: [0, 3.66, 3.75],
-  // its legs (left; the right mirrored): hip, knee, ankle, ball of the foot, the middle toe's tip
-  leg: [[0.55, 3.2, 0.1], [0.7, 1.86, 0.68], [0.62, 0.6, 0.12], [0.62, 0.07, 0.48], [0.62, 0.02, 1.0]],
-  arm: [[0.5, 2.68, 2.25], [0.58, 2.4, 2.38], [0.55, 2.28, 2.62], [0.53, 2.2, 2.8]],
-}
-// The body's sections (z, centre y, half width, top, bottom), tail tip to the back of the skull; the impostor reads them too.
-const BODY = keyed([
-    [-7.3, 2.7, 0.012, 0.012, 0.014], [-7.0, 2.73, 0.045, 0.045, 0.055], [-6.5, 2.8, 0.085, 0.085, 0.1], [-5.8, 2.89, 0.13, 0.13, 0.17],
-    [-5.0, 2.99, 0.185, 0.19, 0.25], [-4.0, 3.09, 0.26, 0.27, 0.35], [-3.0, 3.17, 0.34, 0.35, 0.46], [-2.0, 3.23, 0.42, 0.45, 0.6],
-    [-1.2, 3.26, 0.5, 0.58, 0.7], [-0.5, 3.2, 0.56, 0.74, 0.74], [0.0, 3.12, 0.6, 0.85, 0.86], [0.6, 3.0, 0.7, 0.9, 1.0],
-    [1.2, 2.88, 0.8, 0.9, 1.04], [1.8, 2.86, 0.76, 0.84, 0.86], [2.3, 2.94, 0.64, 0.74, 0.74], [2.7, 3.12, 0.5, 0.6, 0.6],
-    [3.0, 3.32, 0.5, 0.56, 0.56], [3.3, 3.48, 0.48, 0.5, 0.54], [3.55, 3.58, 0.5, 0.46, 0.56], [3.66, 3.62, 0.51, 0.44, 0.56],
-  ])
-const HEAD_PITCH = 0.08 // the skull's long axis, a little nose-down
-const HINGE = [0, -0.2, 0.0] // the jaw's hinge in the skull's frame, under the back of the skull
-
-async function buildRex(step, mobile) {
-  const V = (a) => new THREE.Vector3(...a)
-  // ---- bones
-  const mk = (pos, parent) => {
-    const b = new THREE.Bone()
-    const w = V(pos)
-    b.userData.w = w
-    if (parent) { b.position.copy(w).sub(parent.userData.w); parent.add(b) } else b.position.copy(w)
-    return b
-  }
-  const root = mk(REST.root)
-  const tail = []
-  REST.tail.forEach((t, i) => tail.push(mk(t, i ? tail[i - 1] : root)))
-  const tailEnd = mk(REST.tailEnd, tail[tail.length - 1])
-  const spine = mk(REST.spine, root), chest = mk(REST.chest, spine)
-  const neck = []
-  REST.neck.forEach((n, i) => neck.push(mk(n, i ? neck[i - 1] : chest)))
-  const head = mk(REST.head, neck[2])
-  const headM = new THREE.Matrix4().makeRotationX(HEAD_PITCH).setPosition(V(REST.head)) // the skull's frame at rest
-  const hingeW = V(HINGE).applyMatrix4(headM)
-  const jaw = mk(hingeW.toArray(), head)
-  const legs = [1, -1].map(s => {
-    const pts = REST.leg.map(([x, y, z]) => [x * s, y, z])
-    const thigh = mk(pts[0], root), shin = mk(pts[1], thigh), meta = mk(pts[2], shin), toe = mk(pts[3], meta), tip = mk(pts[4], toe)
-    return [thigh, shin, meta, toe, tip]
-  })
-  const arms = [1, -1].map(s => {
-    const pts = REST.arm.map(([x, y, z]) => [x * s, y, z])
-    const a = mk(pts[0], chest), f = mk(pts[1], a), h = mk(pts[2], f), e = mk(pts[3], h)
-    return [a, f, h, e]
-  })
-  const all = []
-  root.traverse(b => all.push(b))
-  const bi = b => all.indexOf(b)
-  const restQ = all.map(b => b.quaternion.clone()), restP = all.map(b => b.position.clone())
-
-  // ---- the builder: sweeps of cross-sections, each vertex skinned to up to four bones
-  const pos = [], uv = [], si = [], sw = [], aux = [], idx = [], seams = []
-  const hpos = [], hcol = [], hsi = [], hsw = [], hidx = [] // the hard parts: teeth, claws, eyes
-  const TILE = 0.45 // the scale texture's repeat, m
-  /**
-   * st: [{ c: Vector3, w, up, dn, e, eb, wt: [[bone, w], ...], aux?: (theta) => [dorsal, breath, mouth, throat], wtv?: (theta, y) => extra weights }]
-   * ref: the frame's reference (the body's up, or its forward for a leg). ring: vertices round.
-   */
-  const sweep = (st, ring, { ref = UP, capStart = false, capEnd = false } = {}) => {
-    const base = pos.length / 3
-    let along = 0
-    const t = new THREE.Vector3(), side = new THREE.Vector3(), up2 = new THREE.Vector3(), q = new THREE.Vector3()
-    for (let i = 0; i < st.length; i++) {
-      const s = st[i]
-      const a = st[Math.max(0, i - 1)].c, b = st[Math.min(st.length - 1, i + 1)].c
-      t.subVectors(b, a).normalize()
-      side.crossVectors(ref, t).normalize()
-      up2.crossVectors(t, side).normalize()
-      if (i) along += s.c.distanceTo(st[i - 1].c)
-      // the ring's perimeter, for a whole number of scale tiles round it (no seam in the scales)
-      const per = PI * (3 * (s.w + (s.up + s.dn) / 2) - Math.sqrt((3 * s.w + (s.up + s.dn) / 2) * (s.w + 1.5 * (s.up + s.dn)))) / 1
-      for (let k = 0; k <= ring; k++) {
-        const th = -PI / 2 + (k / ring) * PI * 2
-        const cx = Math.cos(th), sy = Math.sin(th)
-        const x = s.w * Math.sign(cx) * Math.pow(Math.abs(cx), 2 / (s.e ?? 2.2))
-        const y = sy >= 0 ? s.up * Math.pow(sy, 2 / (s.e ?? 2.2)) : -s.dn * Math.pow(-sy, 2 / (s.eb ?? s.e ?? 2.2))
-        q.copy(s.c).addScaledVector(side, x).addScaledVector(up2, y)
-        pos.push(q.x, q.y, q.z)
-        uv.push(along / TILE, (k / ring) * per / TILE) // one seam, under the belly
-        const ax = s.aux ? s.aux(th, sy) : [sy, 0, 0, 0]
-        aux.push(...ax)
-        const wl = (s.wtv ? s.wtv(th, sy) : s.wt).slice(0, 4)
-        const tot = wl.reduce((a2, [, w]) => a2 + w, 0)
-        for (let j = 0; j < 4; j++) { si.push(wl[j] ? bi(wl[j][0]) : 0); sw.push(wl[j] ? wl[j][1] / tot : 0) }
+async function loadRex(loader, mobile) {
+  const gltf = await loader.loadAsync(mobile ? '/cinema/trex/trex_m.glb' : '/cinema/trex/trex.glb')
+  const model = gltf.scene
+  model.updateMatrixWorld(true)
+  const byName = n => model.getObjectByName(n)
+  const meshes = []
+  model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o) })
+  for (const m of meshes) {
+    m.castShadow = true
+    m.receiveShadow = true
+    m.frustumCulled = false
+    const mat = m.material
+    mat.side = THREE.FrontSide
+    if (mat.map) {
+      // wet at night: darker, glossier, rain running down it
+      mat.color.setScalar(1.8)
+      mat.roughness = 0.62
+      mat.envMapIntensity = 1.3
+      mat.onBeforeCompile = sh => {
+        sh.uniforms.uT = REX_T
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;')
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uT;\n' + NOISE)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            float run = smoothstep(0.6, 0.85, vnoise(vec2((vRest.x + vRest.z) * 6.0, vRest.y * 2.2 + uT * 1.4))) * smoothstep(0.25, 0.9, vnoise(vec2((vRest.x + vRest.z) * 1.7, vRest.y * 0.8)));
+            roughnessFactor *= 1.0 - 0.55 * run;
+            diffuseColor.rgb *= 1.0 - 0.18 * run;`)
       }
-      if (i) {
-        const r0 = base + (i - 1) * (ring + 1), r1 = base + i * (ring + 1)
-        for (let k = 0; k < ring; k++) idx.push(r0 + k, r0 + k + 1, r1 + k, r0 + k + 1, r1 + k + 1, r1 + k)
-      }
-      seams.push([base + i * (ring + 1), base + i * (ring + 1) + ring])
-    }
-    const cap = (i, flip) => {
-      const s = st[i], c = pos.length / 3
-      pos.push(s.c.x, s.c.y, s.c.z)
-      uv.push(0, 0)
-      aux.push(0, 0, 0, 0)
-      const wl = s.wt.slice(0, 4), tot = wl.reduce((a2, [, w]) => a2 + w, 0)
-      for (let j = 0; j < 4; j++) { si.push(wl[j] ? bi(wl[j][0]) : 0); sw.push(wl[j] ? wl[j][1] / tot : 0) }
-      const r = base + i * (ring + 1)
-      for (let k = 0; k < ring; k++) flip ? idx.push(c, r + k + 1, r + k) : idx.push(c, r + k, r + k + 1)
-    }
-    if (capStart) cap(0, true)
-    if (capEnd) cap(st.length - 1, false)
-  }
-  // ---- weights along the body's chain: each bone a hat over its segment (by z), blended at the joints
-  const tz = [REST.root[2], ...REST.tail.map(t => t[2]), REST.tailEnd[2]] // headward to tailward
-  const SEGS = []
-  for (let i = tail.length - 1; i >= 0; i--) SEGS.push([tail[i], tz[i + 2], tz[i + 1]])
-  SEGS.push([root, tz[1], REST.spine[2]], [spine, REST.spine[2], REST.chest[2]], [chest, REST.chest[2], REST.neck[0][2]], [neck[0], REST.neck[0][2], REST.neck[1][2]], [neck[1], REST.neck[1][2], REST.neck[2][2]], [neck[2], REST.neck[2][2], REST.head[2]], [head, REST.head[2], 9])
-  const wAlong = z => {
-    let j = SEGS.findIndex(([, a, b]) => z >= a && z < b)
-    if (j < 0) j = z < SEGS[0][1] ? 0 : SEGS.length - 1
-    const [bone, a, b] = SEGS[j], f = clamp01((z - a) / (b - a))
-    if (bone === head) return [[head, 1]]
-    if (f < 0.5 && j > 0) return [[bone, 0.5 + f], [SEGS[j - 1][0], 0.5 - f]]
-    if (f >= 0.5 && j < SEGS.length - 1) return [[bone, 1.5 - f], [SEGS[j + 1][0], f - 0.5]]
-    return [[bone, 1]]
-  }
-
-  // ---- the body, tail to the back of the skull: [z, centre y, half width, top, bottom, superellipse]
-  const bodyAux = z => (th, sy) => {
-    const belly = Math.max(0, -sy), sides = 1 - Math.abs(sy)
-    const breath = ss(0.0, 0.6, z) * (1 - ss(2.3, 2.9, z)) * (0.35 * sides + belly)
-    const throat = ss(2.9, 3.5, z) * belly
-    return [sy, breath, 0, throat]
-  }
-  const body = []
-  for (let z = -7.3; z <= 3.67; z += z < -5 ? 0.18 : z > 2.4 ? 0.08 : 0.12) {
-    const [cy, w, up, dn] = BODY(z)
-    const s = { c: V([0, cy, z]), w, up, dn, e: 2.3, eb: 2.1, wt: wAlong(z), aux: bodyAux(z) }
-    // the throat follows the jaw as it opens
-    if (z > 3.1) {
-      const k = ss(3.1, 3.67, z) * 0.75
-      const wt = s.wt
-      s.wtv = (th, sy) => (sy < -0.2 ? [...wt.map(([b, w2]) => [b, w2 * (1 - k * (-sy - 0.2) / 0.8)]), [jaw, k * (-sy - 0.2) / 0.8]] : wt)
-    }
-    body.push(s)
-  }
-  // the skull, in its own frame (z along the snout), continuing the body's sweep: [hz, centre y, half width, top, bottom (to the lip line)]
-  const SKULL = keyed([
-    [-0.06, 0.14, 0.5, 0.36, 0.29], [0.1, 0.15, 0.55, 0.38, 0.3], [0.3, 0.13, 0.52, 0.36, 0.28], [0.5, 0.09, 0.41, 0.33, 0.24],
-    [0.7, 0.05, 0.28, 0.3, 0.2], [0.9, 0.02, 0.22, 0.27, 0.17], [1.1, 0.0, 0.19, 0.24, 0.15], [1.25, -0.01, 0.17, 0.21, 0.14],
-    [1.36, -0.02, 0.14, 0.17, 0.13], [1.43, -0.03, 0.09, 0.11, 0.12], [1.47, -0.04, 0.015, 0.015, 0.04],
-  ])
-  const skullAux = (th, sy) => [sy, 0, sy < -0.8 ? 1 : 0, 0] // the palate inside
-  for (let hz = -0.06; hz <= 1.471; hz += hz > 1.3 ? 0.02 : 0.05) {
-    const [cy, w, up, dn] = SKULL(hz)
-    body.push({ c: V([0, cy, hz]).applyMatrix4(headM), w, up, dn, e: 3.4, eb: 4, wt: [[head, 1]], aux: skullAux }) // boxy, flat-sided
-  }
-  sweep(body, mobile ? 40 : 56)
-  await step()
-  // the lower jaw, in the hinge's frame
-  const JAW = keyed([
-    [-0.1, -0.15, 0.42, 0.14, 0.3], [0.15, -0.19, 0.45, 0.17, 0.44], [0.4, -0.17, 0.37, 0.15, 0.36], [0.7, -0.15, 0.25, 0.13, 0.27],
-    [1.0, -0.12, 0.18, 0.11, 0.21], [1.2, -0.11, 0.15, 0.1, 0.17], [1.32, -0.1, 0.11, 0.08, 0.13], [1.4, -0.09, 0.05, 0.035, 0.06],
-  ])
-  const jawM = new THREE.Matrix4().makeRotationX(HEAD_PITCH).setPosition(hingeW)
-  const jawSt = []
-  for (let jz = -0.1; jz <= 1.401; jz += 0.06) {
-    const [cy, w, up, dn] = JAW(jz)
-    jawSt.push({ c: V([0, cy, jz]).applyMatrix4(jawM), w, up, dn, e: 3.0, eb: 2.8, wt: [[jaw, 1]], aux: (th, sy) => [sy, 0, sy > 0.75 ? 1 : 0, 0] })
-  }
-  sweep(jawSt, mobile ? 28 : 36, { capStart: true })
-  // the back of the mouth: a throat between the palate and the tongue, stretching as the jaw opens
-  {
-    const c = pos.length / 3
-    const top = V([0, -0.13, 0.08]).applyMatrix4(headM), bot = V([0, -0.02, 0.06]).applyMatrix4(jawM)
-    for (const [p0, b] of [[top, head], [bot, jaw]]) for (const s of [-1, 1]) {
-      pos.push(p0.x + s * 0.3, p0.y, p0.z)
-      uv.push(0, 0)
-      aux.push(0, 0, 1.6, 0)
-      si.push(bi(b), 0, 0, 0)
-      sw.push(1, 0, 0, 0)
-    }
-    idx.push(c, c + 2, c + 1, c + 1, c + 2, c + 3) // facing forward, into the mouth
-  }
-  // the brows over the eyes and the bosses behind them, the cheeks under them: small swellings on the skull
-  const blob = (ctr, r, bone, aux0 = 0.6) => {
-    const g = new THREE.SphereGeometry(1, 16, 10)
-    const p = g.attributes.position, c = pos.length / 3
-    for (let i = 0; i < p.count; i++) {
-      const v = V([p.getX(i) * r[0], p.getY(i) * r[1], p.getZ(i) * r[2]]).add(ctr).applyMatrix4(headM)
-      pos.push(v.x, v.y, v.z)
-      uv.push(p.getX(i) * 0.4 + ctr.z, p.getY(i) * 0.4)
-      aux.push(aux0, 0, 0, 0)
-      si.push(bi(bone), 0, 0, 0)
-      sw.push(1, 0, 0, 0)
-    }
-    const ix = g.index.array
-    for (let i = 0; i < ix.length; i++) idx.push(c + ix[i])
-  }
-  for (const s of [-1, 1]) {
-    blob(V([s * 0.4, 0.37, 0.4]), [0.1, 0.06, 0.18], head, 0.9) // the heavy brow ridge over the eye
-    blob(V([s * 0.33, 0.44, 0.18]), [0.11, 0.06, 0.12], head, 0.9) // the boss behind it
-    blob(V([s * 0.4, 0.12, 0.04]), [0.13, 0.2, 0.22], head, 0.7) // the jaw muscles bulging behind the eye
-    blob(V([s * 0.24, 0.34, 0.66]), [0.05, 0.04, 0.1], head, 0.9) // the small hornlet before the eye
-    blob(V([s * 0.42, -0.02, 0.2]), [0.09, 0.13, 0.22], head, 0.2) // the cheek (the jugal's flange)
-    blob(V([s * 0.05, 0.25, 0.7]), [0.055, 0.025, 0.2], head, 0.9) // the rough ridge down the snout
-  }
-  await step()
-
-  // ---- the legs: the thigh's great drumstick, the shin, the slender metatarsus, three toes and a dewclaw
-  legs.forEach(([thigh, shin, meta, toe, tip], li) => {
-    const s = li ? -1 : 1
-    const H = thigh.userData.w, K = shin.userData.w, A = meta.userData.w, Bl = toe.userData.w, Tp = tip.userData.w
-    const fwd = V([0, 0, 1])
-    const st = []
-    const seg = (from, to, table, bones) => {
-      const n = table.length
-      for (let i = 0; i < n; i++) {
-        const [f, w, fr, bk, wt] = table[i]
-        st.push({ c: from.clone().lerp(to, f), w, up: fr, dn: bk, e: 2.2, eb: 2.2, wt: wt ?? bones, aux: () => [0.2 - f * 0.2, 0, 0, 0] })
-      }
-    }
-    // the thigh: a great drumstick from the hip's crest to the knee, bulging out past the flank
-    const top = H.clone().add(V([s * -0.16, 0.36, 0]))
-    seg(top, H, [[0, 0.26, 0.5, 0.55, [[root, 0.85], [thigh, 0.15]]], [0.55, 0.42, 0.68, 0.76, [[root, 0.4], [thigh, 0.6]]]], null)
-    seg(H, K, [[0.1, 0.47, 0.7, 0.78, [[thigh, 0.9], [root, 0.1]]], [0.28, 0.48, 0.65, 0.7, [[thigh, 1]]], [0.5, 0.42, 0.53, 0.56, [[thigh, 1]]], [0.72, 0.34, 0.4, 0.42, [[thigh, 1]]], [0.88, 0.27, 0.29, 0.31, [[thigh, 0.85], [shin, 0.15]]], [1, 0.22, 0.23, 0.24, [[thigh, 0.5], [shin, 0.5]]]], null)
-    seg(K, A, [[0.1, 0.22, 0.23, 0.36, [[shin, 0.85], [thigh, 0.15]]], [0.3, 0.19, 0.19, 0.34, [[shin, 1]]], [0.55, 0.15, 0.15, 0.23, [[shin, 1]]], [0.8, 0.12, 0.11, 0.13, [[shin, 1]]], [0.97, 0.105, 0.1, 0.1, [[shin, 0.6], [meta, 0.4]]]], null)
-    seg(A, Bl, [[0.1, 0.1, 0.09, 0.095, [[meta, 0.7], [shin, 0.3]]], [0.5, 0.085, 0.075, 0.08, [[meta, 1]]], [0.9, 0.11, 0.085, 0.08, [[meta, 0.6], [toe, 0.4]]], [1.05, 0.13, 0.095, 0.08, [[toe, 1]]]], null)
-    sweep(st, mobile ? 20 : 28, { ref: fwd, capEnd: true })
-    // the toes: II, III, IV forward and spread, each ending in a claw (the hard parts)
-    for (const [ang, len] of [[0.3 * s, 0.42], [0, 0.52], [-0.32 * s, 0.4]]) {
-      const dir = V([Math.sin(ang), 0, Math.cos(ang)])
-      const ts = []
-      for (let i = 0; i <= 6; i++) {
-        const f = i / 6
-        const c = Bl.clone().addScaledVector(dir, f * len)
-        c.y = 0.07 - f * 0.03
-        ts.push({ c, w: 0.075 * (1 - f * 0.45), up: 0.06 * (1 - f * 0.4), dn: 0.05 * (1 - f * 0.4), e: 2.2, wt: [[toe, 1]], aux: () => [0.1, 0, 0, 0] })
-      }
-      sweep(ts, 12, { capStart: true, capEnd: true })
-      claw(ts[6].c, dir, 0.14, 0.035, toe, [0.1, 0.09, 0.07])
-    }
-    // the dewclaw, high on the inside of the metatarsus
-    const dw = A.clone().lerp(Bl, 0.55).add(V([-s * 0.07, 0, -0.02]))
-    claw(dw, V([-s * 0.4, -0.5, -0.6]).normalize(), 0.09, 0.025, meta, [0.1, 0.09, 0.07])
-    void tip, Tp
-  })
-  await step()
-  // ---- the arms: small, but heavy-boned; two fingers with hooked claws
-  arms.forEach(([a, f, h, e], li) => {
-    const s = li ? -1 : 1
-    const A = a.userData.w, F = f.userData.w, Hh = h.userData.w, Ee = e.userData.w
-    const st = []
-    const add = (c, w, wt) => st.push({ c, w, up: w * 1.1, dn: w * 1.1, e: 2.2, wt, aux: () => [0.3, 0, 0, 0] })
-    add(A.clone().add(V([-s * 0.14, 0.1, -0.06])), 0.17, [[chest, 1]])
-    add(A, 0.14, [[chest, 0.5], [a, 0.5]])
-    add(A.clone().lerp(F, 0.5), 0.11, [[a, 1]])
-    add(F, 0.085, [[a, 0.5], [f, 0.5]])
-    add(F.clone().lerp(Hh, 0.5), 0.07, [[f, 1]])
-    add(Hh, 0.06, [[f, 0.6], [h, 0.4]])
-    add(Hh.clone().lerp(Ee, 0.6), 0.04, [[h, 1]])
-    sweep(st, 12, { ref: V([0, 0, 1]), capEnd: true })
-    for (const o of [-0.025, 0.025]) claw(Hh.clone().lerp(Ee, 0.8).add(V([o, 0, 0])), V([0, -0.6, 0.8]).normalize(), 0.08, 0.014, h, [0.12, 0.1, 0.08])
-  })
-
-  // ---- the hard parts: teeth (ivory, stained), claws (dark horn), eyes (wet amber), nostrils
-  function cone(base, dir, len, r, bone, col, curl = 0.25) {
-    const c = hpos.length / 3, n = 7, rings = 4
-    const side = new THREE.Vector3().crossVectors(dir, Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : UP).normalize()
-    const up2 = new THREE.Vector3().crossVectors(side, dir).normalize()
-    for (let i = 0; i <= rings; i++) {
-      const f = i / rings, rr = r * (1 - f) + 0.001
-      const ctr = base.clone().addScaledVector(dir, f * len).addScaledVector(up2, -curl * f * f * len)
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * PI * 2
-        const v = ctr.clone().addScaledVector(side, Math.cos(a) * rr).addScaledVector(up2, Math.sin(a) * rr * 0.8)
-        hpos.push(v.x, v.y, v.z)
-        hcol.push(...col.map(x => x * (1 - 0.35 * f * (col[0] > 0.3 ? -0.6 : 1))))
-        hsi.push(bi(bone), 0, 0, 0)
-        hsw.push(1, 0, 0, 0)
-      }
-      if (i) for (let k = 0; k < n; k++) { const a0 = c + (i - 1) * n, a1 = c + i * n, k1 = (k + 1) % n; hidx.push(a0 + k, a1 + k, a0 + k1, a0 + k1, a1 + k, a1 + k1) }
+      mat.customProgramCacheKey = () => 'trex-hide'
     }
   }
-  function claw(base, dir, len, r, bone, col) { cone(base, dir, len, r, bone, col, 0.6) }
-  // teeth along the lip line: the biggest a third of the way back, banana-thick, curving back
-  const IVORY = [0.42, 0.36, 0.25]
-  seed = 61
-  const SK = (hz) => SKULL(hz)
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 13; i++) {
-      const hz = 0.24 + (i / 12) * 1.1 + (rnd() - 0.5) * 0.03
-      const [cy, w, , dn] = SK(hz)
-      const big = Math.sin(clamp01((hz - 0.15) / 1.0) * PI * 0.85) * 0.75 + 0.25
-      const len = (0.03 + 0.075 * big) * (0.6 + 0.6 * rnd()) // some worn, some new
-      const base = V([s * (w * 0.88), cy - dn + 0.055, hz]).applyMatrix4(headM) // the lips hide the roots
-      const dir = V([s * (0.04 + 0.1 * rnd()), -1, -0.12 - 0.1 * rnd()]).normalize().applyQuaternion(new THREE.Quaternion().setFromAxisAngle(V([1, 0, 0]), HEAD_PITCH))
-      cone(base, dir, len, 0.018 * (0.6 + big * 0.6), head, IVORY, 0.25)
-    }
-    for (let i = 0; i < 12; i++) {
-      const jz = 0.3 + (i / 11) * 0.98 + (rnd() - 0.5) * 0.03
-      const [cy, w, up] = JAW(jz)
-      const big = Math.sin(clamp01((jz - 0.2) / 1.0) * PI * 0.8) * 0.7 + 0.3
-      const len = (0.03 + 0.06 * big) * (0.6 + 0.6 * rnd())
-      const base = V([s * (w * 0.82), cy + up - 0.02, jz]).applyMatrix4(jawM)
-      const dir = V([s * 0.05, 1, -0.1]).normalize().applyQuaternion(new THREE.Quaternion().setFromAxisAngle(V([1, 0, 0]), HEAD_PITCH))
-      cone(base, dir, len, 0.015 * (0.6 + big * 0.6), jaw, IVORY, -0.2)
-    }
+  const B = {
+    root: byName('root'), tail: [0, 1, 2, 3, 4, 5, 6, 7].map(i => byName('tail' + i)), spine: byName('spine'), chest: byName('chest'),
+    neck: [0, 1, 2].map(i => byName('neck' + i)), head: byName('head'), jaw: byName('jaw'),
+    legs: ['L', 'R'].map(s => ['thigh', 'shin', 'meta', 'toe', 'tip'].map(n => byName(n + s))),
+    arms: ['L', 'R'].map(s => ['arm', 'fore', 'hand', 'finger'].map(n => byName(n + s))),
   }
-  // eyes: forward-set under the brow, a deep socket; wet and glinting
-  for (const s of [-1, 1]) {
-    const g = new THREE.SphereGeometry(0.04, 16, 12)
-    const p = g.attributes.position, c = hpos.length / 3
-    const ctr = V([s * 0.478, 0.26, 0.42])
-    for (let i = 0; i < p.count; i++) {
-      const v = V([p.getX(i), p.getY(i), p.getZ(i)]).add(ctr).applyMatrix4(headM)
-      hpos.push(v.x, v.y, v.z)
-      // amber iris toward the front-side, a dark pupil
-      const d = V([p.getX(i), p.getY(i), p.getZ(i)]).normalize().dot(V([s * 0.6, 0.05, 0.8]).normalize())
-      const col = d > 0.9 ? [0.01, 0.008, 0.006] : d > 0.55 ? [0.36, 0.22, 0.05] : [0.06, 0.04, 0.025]
-      hcol.push(...col)
-      hsi.push(bi(head), 0, 0, 0)
-      hsw.push(1, 0, 0, 0)
-    }
-    for (const i of g.index.array) hidx.push(c + i)
-    // the nostrils, near the snout's tip on top
-    const ng = new THREE.SphereGeometry(1, 10, 6), np = ng.attributes.position, nc = hpos.length / 3
-    for (let i = 0; i < np.count; i++) {
-      const v = V([np.getX(i) * 0.03 + s * 0.09, np.getY(i) * 0.022 + 0.14, np.getZ(i) * 0.06 + 1.34]).applyMatrix4(headM)
-      hpos.push(v.x, v.y, v.z)
-      hcol.push(0.015, 0.012, 0.01)
-      hsi.push(bi(head), 0, 0, 0)
-      hsw.push(1, 0, 0, 0)
-    }
-    for (const i of ng.index.array) hidx.push(nc + i)
+  const bones = []
+  B.root.traverse(o => { if (o.isBone) bones.push(o) })
+  // each bone's rest, and its rest orientation in the model's frame (for rotations given in the body's axes)
+  const restQ = new Map(), restP = new Map(), W0 = new Map(), W0i = new Map(), _mq = new THREE.Quaternion()
+  model.getWorldQuaternion(_mq).invert()
+  for (const b of bones) {
+    restQ.set(b, b.quaternion.clone())
+    restP.set(b, b.position.clone())
+    const w = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(_mq)
+    W0.set(b, w)
+    W0i.set(b, w.clone().invert())
   }
-  await step()
-
-  // ---- geometry
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-  geo.setAttribute('aAux', new THREE.Float32BufferAttribute(aux, 4))
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4))
-  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4))
-  geo.setIndex(idx)
-  geo.computeVertexNormals()
-  // the seams round each ring: one normal for both copies
-  const nm = geo.attributes.normal
-  for (const [a, b] of seams) {
-    _n.set(nm.getX(a) + nm.getX(b), nm.getY(a) + nm.getY(b), nm.getZ(a) + nm.getZ(b)).normalize()
-    nm.setXYZ(a, _n.x, _n.y, _n.z)
-    nm.setXYZ(b, _n.x, _n.y, _n.z)
-  }
-  const hgeo = new THREE.BufferGeometry()
-  hgeo.setAttribute('position', new THREE.Float32BufferAttribute(hpos, 3))
-  hgeo.setAttribute('color', new THREE.Float32BufferAttribute(hcol, 3))
-  hgeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(hsi, 4))
-  hgeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(hsw, 4))
-  hgeo.setIndex(hidx)
-  hgeo.computeVertexNormals()
-  await step()
-
-  // ---- the skin: a tileable map of scales (big tubercles among fine pebbly ones, creases), built in slices
-  const size = mobile ? 512 : 1024
-  const scales = await scaleTexture(size, step)
-  const U = { uBreath: { value: 0 }, uThroat: { value: 0 } }
-  const skin = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4, metalness: 0, normalMap: scales, normalScale: new THREE.Vector2(1.1, 1.1), envMapIntensity: 1.1 })
-  skin.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U)
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aAux; varying vec4 vAux; varying vec3 vRest; uniform float uBreath, uThroat;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += objectNormal * inversesqrt(max(dot(objectNormal, objectNormal), 1e-8)) * (aAux.y * uBreath + aAux.w * uThroat);\nvAux = aAux; vRest = position;')
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vAux; varying vec3 vRest; float hgt;\n' + NOISE)
-      .replace('#include <map_fragment>', /* glsl */ `
-        hgt = texture2D(normalMap, vNormalMapUv).a;
-        float m = fbm3(vRest * 1.3), m2 = fbm3(vRest * 4.0 + 3.0);
-        float dors = smoothstep(-0.55, 0.55, vAux.x);
-        vec3 back = vec3(0.12, 0.112, 0.07), belly = vec3(0.27, 0.25, 0.18);
-        vec3 col = mix(belly, back, dors) * (0.6 + 0.8 * m) * (0.8 + 0.4 * m2);
-        col = mix(col, col * vec3(1.15, 0.95, 0.7), smoothstep(0.55, 0.75, m2) * 0.6); // ochre blotches
-        // dark bands across the back and tail, broken by the mottling
-        float band = smoothstep(0.3, 0.85, sin(vRest.z * 2.1 + m * 4.0 + vRest.y * 1.5) * 0.5 + 0.5) * smoothstep(0.1, 0.7, vAux.x) * smoothstep(3.2, 2.4, vRest.z);
-        col *= 1.0 - 0.28 * band;
-        // the mouth's inside: a dark wet red, the throat darker
-        col = mix(col, vec3(0.15, 0.045, 0.04) * (0.6 + 0.6 * m2), clamp(vAux.z, 0.0, 1.0));
-        col *= 1.0 - 0.6 * smoothstep(1.0, 1.6, vAux.z);
-        col *= 0.55 + 0.45 * hgt; // the creases between the scales hold dirt
-        diffuseColor.rgb = col;`)
-      .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
-        // wet all over: water in the creases, rivulets running down
-        vec3 wv = vRest * vec3(6.0, 1.0, 6.0);
-        float run = smoothstep(0.62, 0.8, vnoise(vec2(wv.x + wv.z, vRest.y * 3.0)));
-        roughnessFactor = mix(0.22, 0.5, hgt) * (1.0 - 0.45 * run) * mix(1.0, 0.35, clamp(vAux.z, 0.0, 1.0));`)
-  }
-  skin.customProgramCacheKey = () => 'trex-skin'
-  const mesh = new THREE.SkinnedMesh(geo, skin)
-  mesh.add(root)
-  mesh.bind(new THREE.Skeleton(all))
-  mesh.castShadow = true
-  mesh.receiveShadow = true
-  mesh.frustumCulled = false
-  const hard = new THREE.SkinnedMesh(hgeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0, envMapIntensity: 1.4 }))
-  hard.bind(mesh.skeleton, mesh.bindMatrix)
-  hard.castShadow = true
-  hard.frustumCulled = false
-  const _m = new THREE.Vector3()
+  const wp = b => b.getWorldPosition(new THREE.Vector3())
+  const hip = wp(B.legs[0][0]).add(wp(B.legs[1][0])).multiplyScalar(0.5)
+  const ballH = (wp(B.legs[1][3]).y + wp(B.legs[0][3]).y) / 2 // the balls of the feet above the ground at rest
+  const metaLen = wp(B.legs[1][2]).distanceTo(wp(B.legs[1][3]))
+  const toeLen = wp(B.legs[1][3]).distanceTo(wp(B.legs[1][4]))
+  // the skull's frame for the eye close-up's SDF head (origin at the back of the skull, z down the snout), in the head bone's
+  const skullRest = new THREE.Matrix4().makeRotationX(0.137).setPosition(wp(B.head)) // (the model's skull pitches 0.137 nose-down)
+  const skullLocal = B.head.matrixWorld.clone().invert().multiply(skullRest)
+  const jawRest = skullRest.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.2, 0))
+  const jawLocal = B.jaw.matrixWorld.clone().invert().multiply(jawRest)
+  // the mouth (for the spray) and the eyes (their shine), in the head bone's frame
+  const mouthL = B.head.worldToLocal(new THREE.Vector3(0, (0.19 + 0.387) * 6.47, (0.85 - 0.11) * 6.47))
+  const fwdL = new THREE.Vector3(0, -0.12, 1).normalize().applyQuaternion(W0i.get(B.head))
+  const eyesL = [1, -1].map(s => B.head.worldToLocal(new THREE.Vector3(s * 0.078 * 6.47, (0.3 + 0.387) * 6.47, (0.756 - 0.11) * 6.47)))
+  // the container: its origin at the hip joints, so the body pitches and rolls about them
+  const group = new THREE.Group(), inner = new THREE.Group()
+  inner.position.set(-hip.x, -hip.y, -hip.z)
+  inner.add(model)
+  group.add(inner)
+  const _r = new THREE.Quaternion(), _hq = new THREE.Quaternion()
   return {
-    mesh, hard, headM, jawM, hingeW,
-    bones: { root, tail, tailEnd, spine, chest, neck, head, jaw, legs, arms },
-    reset() { for (let i = 0; i < all.length; i++) { all[i].quaternion.copy(restQ[i]); all[i].position.copy(restP[i]) } },
-    breath(b, th) { U.uBreath.value = b; U.uThroat.value = th },
-    /** The mouth's middle and the way it faces (world), for the spray. */
+    group, meshes, bones: B, hipH: hip.y, ballH, metaLen, toeLen, eyesL,
+    reset() { for (const b of bones) { b.quaternion.copy(restQ.get(b)); b.position.copy(restP.get(b)) } },
+    /** Turn a bone from its rest by R, given in the body's axes (x its left, y up, z ahead). */
+    rel(b, R) { b.quaternion.copy(restQ.get(b)).multiply(_r.copy(W0i.get(b)).multiply(R).multiply(W0.get(b))) },
     mouth(at, dir) {
-      head.updateWorldMatrix(true, false)
-      at.copy(_m.set(0, -0.3, 1.0)).applyMatrix4(headM).applyMatrix4(_h4.copy(head.matrixWorld).multiply(_inv.copy(headRestW).invert()))
-      dir.set(0, -0.15, 1).applyQuaternion(head.getWorldQuaternion(_pq)).normalize()
+      at.copy(mouthL).applyMatrix4(B.head.matrixWorld)
+      dir.copy(fwdL).applyQuaternion(B.head.getWorldQuaternion(_hq)).normalize()
     },
+    skull(out) { return out.copy(B.head.matrixWorld).multiply(skullLocal) },
+    jawFrame(out) { return out.copy(B.jaw.matrixWorld).multiply(jawLocal) },
   }
 }
-const _h4 = new THREE.Matrix4(), _inv = new THREE.Matrix4(), headRestW = new THREE.Matrix4().makeTranslation(...REST.head)
-
-/**
- * The scales: a tileable map, RGB its normal, A its height. Two layers of Voronoi cells (big tubercles about
- * 5 cm across among pebbly ones about 2), each cell a dome, the crevices between them, and a faint crease
- * pattern over both. Built a few rows at a time.
- */
-async function scaleTexture(size, step) {
-  const h = new Float32Array(size * size)
-  seed = 77
-  const layer = (g) => {
-    const pts = new Float32Array(g * g * 2)
-    for (let i = 0; i < g * g; i++) { pts[i * 2] = rnd(); pts[i * 2 + 1] = rnd() }
-    return { g, pts }
-  }
-  const A = layer(16), Bv = layer(44)
-  const cell = (L, u, v) => {
-    const { g, pts } = L
-    const x = u * g, y = v * g, ix = Math.floor(x), iy = Math.floor(y)
-    let d1 = 9, d2 = 9
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const cx = ix + i, cy = iy + j
-      const wx = ((cx % g) + g) % g, wy = ((cy % g) + g) % g
-      const px = cx + pts[(wy * g + wx) * 2] * 0.8 + 0.1, py = cy + pts[(wy * g + wx) * 2 + 1] * 0.8 + 0.1
-      const d = (px - x) * (px - x) + (py - y) * (py - y)
-      if (d < d1) { d2 = d1; d1 = d } else if (d < d2) d2 = d
-    }
-    return [Math.sqrt(d1), Math.sqrt(d2)]
-  }
-  for (let y = 0; y < size; y++) {
-    const v = y / size
-    for (let x = 0; x < size; x++) {
-      const u = x / size
-      const [a1, a2] = cell(A, u, v), [b1, b2] = cell(Bv, u, v)
-      const ea = Math.min(1, (a2 - a1) * 3.2), eb = Math.min(1, (b2 - b1) * 3.5)
-      const domeA = Math.sqrt(Math.max(0, 1 - a1 * a1 * 1.6)) * Math.sqrt(ea)
-      const domeB = Math.sqrt(eb)
-      const crease = Math.sin((u * 7 + v * 3) * PI * 2 + Math.sin(v * PI * 6) * 2) * 0.5 + 0.5
-      h[y * size + x] = Math.max(domeA * 0.95, domeB * 0.55) * (0.88 + 0.12 * crease)
-    }
-    if ((y & 7) === 7) await step()
-  }
-  const data = new Uint8Array(size * size * 4)
-  const k = size / 256 * 2.2
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = y * size + x
-      const l = h[y * size + ((x - 1 + size) % size)], r = h[y * size + ((x + 1) % size)]
-      const d = h[((y - 1 + size) % size) * size + x], u = h[((y + 1) % size) * size + x]
-      const nx = (l - r) * k, ny = (d - u) * k, len = Math.hypot(nx, ny, 1)
-      data[i * 4] = (nx / len * 0.5 + 0.5) * 255
-      data[i * 4 + 1] = (ny / len * 0.5 + 0.5) * 255
-      data[i * 4 + 2] = (1 / len * 0.5 + 0.5) * 255
-      data[i * 4 + 3] = h[i] * 255
-    }
-    if ((y & 15) === 15) await step()
-  }
-  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  t.magFilter = THREE.LinearFilter
-  t.generateMipmaps = true
-  t.anisotropy = 4
-  t.needsUpdate = true
-  return t
-}
+const REX_T = { value: 0 }
 
 // Self-check: the gait's phase never runs backward, and both feet are down through the hold at the jeep.
 {
@@ -2274,27 +1871,18 @@ async function scaleTexture(size, step) {
   console.assert(ok && down, 'trex: the gait runs forward and stands still for the roar')
 }
 
-// ======================================================================== the animal, ray-marched
+// ======================================================================== the eye close-up, ray-marched
 /*
- * The desktop's animal: a signed-distance creature drawn through an impostor. The swept skinned mesh, inflated
- * along its normals (INFLATE), is the proxy: each of its fragments marches the SDF from where the view ray enters
- * it, writes the hit's depth (gl_FragDepth), and is shaded by three's own physical lighting (the key and its shadow
- * map, the headlights, the strike, the sky, the environment, the fog), with the normal, the surface point and the
- * spot shadow coordinates swapped for the hit's. The SDF is posed from the same skeleton every frame: a round-cone
- * chain down the body (squashed sideways, as a real one is deep and narrow), a belly, the legs and arms as round
- * cones, and the head in its own frame: rounded boxes blended into a deep, boxy skull and lower jaw, brows, bosses,
- * jaw muscles, sockets and eyes, teeth as cones. Scales (two layers of cells, domed), osteoderms down the back,
- * folds at the throat and the joints, wrinkles round the eye are shading, not geometry. Compile: every heavy
- * function has one call site (the march, then one loop for the hit's id, normal and occlusion), loops are bounded
- * by ZERO so the HLSL compiler doesn't unroll them.
+ * The one shot that is not the model: an extreme close-up of its eye. A signed-distance head, drawn through an impostor:
+ * a sphere round the eye is the proxy, each of its fragments marches the SDF from where the view ray enters, writes the
+ * hit's depth (a first pass) and is shaded by three's physical lighting with the hit's position, normal and spot-shadow
+ * coordinates (a second pass, which writes no depth and so keeps the early depth test). Only the eye region is drawn.
+ * Geometry: a deep skull and jaw as tapered rounded sections, brows, bosses, jaw muscles, the eye in its socket, lids;
+ * bone knobs on the brow and folds round the eye as displacement. Shading: bead scales, wrinkles, scars, rain running,
+ * a gold iris with a slit pupil that narrows, a third lid. One call site per heavy function, loops bounded by ZERO.
  */
-const INFLATE = 0.24, SQX = 0.84 // the proxy's margin (m); the body chain's sideways squash
-const CHAIN = [['tailEnd', -7.3], ...[7, 6, 5, 4, 3, 2, 1, 0].map(i => ['tail' + i, REST.tail[i][2]]), ['root', 0], ['spine', REST.spine[2]], ['chest', REST.chest[2]], ['neck0', REST.neck[0][2]], ['neck1', REST.neck[1][2]], ['neck2', REST.neck[2][2]], ['head', REST.head[2]]]
-const NC = CHAIN.length // 16
-
 const SDF_GLSL = /* glsl */ `
-  uniform float uTime, uDetail, uBlink, uPupil, uNict; uniform vec4 uFocus; uniform mat4 uBodyM, uHeadM, uJawM;
-  uniform vec4 uC[${NC}]; uniform vec4 uCB[${NC - 1}]; uniform vec4 uBelly; uniform vec4 uHeadC; uniform vec4 uLeg[16]; uniform vec4 uLegB[2]; uniform vec4 uThigh[2]; uniform vec4 uArm[8]; uniform vec4 uThroat[2];
+  uniform float uTime, uDetail, uBlink, uPupil, uNict; uniform vec4 uFocus; uniform mat4 uHeadM, uJawM; uniform vec4 uHeadC;
   #define ZERO min(int(uTime), 0)
   float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
   float smax(float a, float b, float k) { return -smin(-a, -b, k); }
@@ -2335,48 +1923,9 @@ const SDF_GLSL = /* glsl */ `
   }
   int gId; // 0 skin, 1 mouth, 2 teeth, 3 eye, 4 claw (set when asked)
   float map(vec3 p, bool wantId) {
-    // the body: a squashed round-cone chain, tail tip to the head, and the belly
-    vec3 pb = (uBodyM * vec4(p, 1.0)).xyz;
-    vec3 q = vec3(pb.x / ${SQX.toFixed(2)}, pb.y, pb.z);
     float d = 1e3, best = 1e3;
     if (wantId) gId = 0;
-    bool whole = uDetail < 0.5; // the eye close-up needs only the head
-    if (whole) {
-    for (int i = ZERO; i < ${NC - 1}; i++) {
-      vec4 a = uC[i], b = uC[i + 1];
-      // a segment far from here can't change the blend: skip its cone
-      if (length(q - uCB[i].xyz) - uCB[i].w > d + 0.3) continue;
-      d = smin(d, sdRC(q, a.xyz, b.xyz, a.w, b.w), 0.3);
-    }
-    d *= ${SQX.toFixed(2)};
-    d = smin(d, sdEll(pb - uBelly.xyz, vec3(0.76, 0.6, 1.05) * uBelly.w), 0.4);
-    best = d;
-    // the legs: thigh, shin, metatarsus, three toes and the dewclaw
-    for (int l = ZERO; l < 2; l++) {
-      vec4 bs = uLegB[l];
-      if (length(p - bs.xyz) - bs.w > d) continue;
-      int o = l * 8;
-      float g = sdRC(p, uLeg[o].xyz, uLeg[o + 1].xyz, 0.5, 0.22);
-      g = smin(g, sdEll(p - uThigh[l].xyz, vec3(0.36, 0.72, 0.56)), 0.3); // the drumstick, out past the flank
-      g = smin(g, sdRC(p, uLeg[o + 1].xyz, uLeg[o + 2].xyz, 0.24, 0.1), 0.12);
-      g = smin(g, sdRC(p, mix(uLeg[o + 1].xyz, uLeg[o + 2].xyz, 0.08), mix(uLeg[o + 1].xyz, uLeg[o + 2].xyz, 0.55), 0.27, 0.14), 0.1); // the calf
-      g = smin(g, sdRC(p, uLeg[o + 2].xyz, uLeg[o + 3].xyz, 0.1, 0.095), 0.06);
-      float toes = 1e3;
-      for (int t = ZERO; t < 4; t++) toes = min(toes, sdRC(p, t == 3 ? mix(uLeg[o + 2].xyz, uLeg[o + 3].xyz, 0.55) : uLeg[o + 3].xyz, uLeg[o + 4 + t].xyz, t == 3 ? 0.05 : 0.08, 0.012));
-      g = smin(g, toes, 0.05);
-      d = smin(d, g, 0.22);
-      if (wantId && toes < best && toes < 0.02) gId = 4;
-    }
-    // the arms
-    for (int a = ZERO; a < 2; a++) {
-      int o = a * 4;
-      if (length(p - uArm[o + 1].xyz) - 0.7 > d) continue;
-      float g = sdRC(p, uArm[o].xyz, uArm[o + 1].xyz, 0.15, 0.1);
-      g = smin(g, sdRC(p, uArm[o + 1].xyz, uArm[o + 2].xyz, 0.095, 0.065), 0.05);
-      g = smin(g, sdRC(p, uArm[o + 2].xyz, uArm[o + 3].xyz, 0.05, 0.012), 0.03);
-      d = smin(d, g, 0.12);
-    }
-    }
+    bool whole = false; // (the eye close-up: the head alone)
     // the head
     if (length(p - uHeadC.xyz) - uHeadC.w < d) {
       vec3 hp = (uHeadM * vec4(p, 1.0)).xyz; hp.x = abs(hp.x);
@@ -2425,7 +1974,7 @@ const SDF_GLSL = /* glsl */ `
       teeth = min(teeth, sdRC(jp, vec3(txj, -0.04, zcj), vec3(txj - 0.01, -0.01 + Lj, zcj - 0.02), 0.018, 0.003));
       }
       // the throat behind the gape
-      float thr = whole ? sdRC(p, uThroat[0].xyz, uThroat[1].xyz, uThroat[0].w, uThroat[1].w) : 1e3;
+      float thr = 1e3;
       float h = smin(sk, jw, 0.035);
       h = smin(h, thr, 0.08);
       float hd = min(min(h, eye), teeth);
@@ -2444,40 +1993,17 @@ const SDF_GLSL = /* glsl */ `
   }`
 
 function rexImpostor(rex, T) {
-  const B = rex.bones
   const U = {
-    uTime: T, uBodyM: { value: new THREE.Matrix4() }, uHeadM: { value: new THREE.Matrix4() }, uJawM: { value: new THREE.Matrix4() },
-    uC: { value: Array.from({ length: NC }, () => new THREE.Vector4()) }, uCB: { value: Array.from({ length: NC - 1 }, () => new THREE.Vector4()) }, uBelly: { value: new THREE.Vector4() }, uHeadC: { value: new THREE.Vector4() },
-    uLeg: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uLegB: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uThigh: { value: [new THREE.Vector4(), new THREE.Vector4()] },
-    uArm: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uThroat: { value: [new THREE.Vector4(), new THREE.Vector4()] },
-    uInflate: { value: INFLATE }, uSteps: { value: 56 }, uFocus: { value: new THREE.Vector4(0, 0, 0, 1e4) }, uDetail: { value: 0 }, uBlink: { value: 0 }, uPupil: { value: 0.5 }, uNict: { value: 0 },
+    uTime: T, uHeadM: { value: new THREE.Matrix4() }, uJawM: { value: new THREE.Matrix4() }, uHeadC: { value: new THREE.Vector4() },
+    uInflate: { value: 0 }, uSteps: { value: 28 }, uFocus: { value: new THREE.Vector4(0, 0, 0, 1e4) }, uDetail: { value: 1 }, uBlink: { value: 0 }, uPupil: { value: 0.5 }, uNict: { value: 0 },
   }
-  // markers riding the bones: the body chain's centre (the table's centre line, under each joint), the belly,
-  // the toe tips and the dewclaw
-  const mark = (bone, x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); bone.add(o); return o }
-  const boneOf = n => n === 'tailEnd' ? B.tailEnd : n.startsWith('tail') ? B.tail[+n.slice(4)] : n.startsWith('neck') ? B.neck[+n.slice(4)] : B[n]
-  const chain = CHAIN.map(([n, z]) => {
-    const b = boneOf(n), [cy, , up, dn] = BODY(Math.min(z, 3.66))
-    // over the hips the body is narrower below: the thighs make the flank there, so its section rides higher
-    const hip = n === 'root' ? [0.13, 0.72] : n === 'tail0' ? [0.06, 0.64] : n === 'spine' ? [0.04, 0.86] : null
-    const r = n === 'head' ? 0.42 : hip ? hip[1] : (up + dn) / 2
-    return { m: mark(b, 0, cy + (up - dn) / 2 - b.userData.w.y + (hip ? hip[0] : 0), 0), r }
-  })
-  const belly = mark(B.spine, 0, 2.5 - REST.spine[1], 0.55)
-  const thighs = B.legs.map(([thigh], li) => mark(thigh, (li ? -1 : 1) * 0.2, -0.62, 0.2))
-  const toes = B.legs.map(([, , meta, toe], li) => {
-    const s = li ? -1 : 1
-    return [...[[0.3 * s, 0.42], [0, 0.52], [-0.32 * s, 0.4]].map(([a, l]) => mark(toe, Math.sin(a) * l, -0.04, Math.cos(a) * l)), mark(meta, -s * 0.12, -0.25, -0.12)]
-  })
-  const headFrame = new THREE.Matrix4(), jawFrame = new THREE.Matrix4(), headRest = new THREE.Matrix4().makeTranslation(...REST.head).invert(), jawRest = new THREE.Matrix4().makeTranslation(rex.hingeW.x, rex.hingeW.y, rex.hingeW.z).invert()
-  const bodyRest = new THREE.Matrix4().makeTranslation(...REST.root)
-  const v = new THREE.Vector3(), w = new THREE.Vector3()
-
+  const headFrame = new THREE.Matrix4(), jawFrame = new THREE.Matrix4(), v = new THREE.Vector3(), jawRel = new THREE.Matrix4()
+  const turn = new THREE.Matrix4().makeRotationY(0.25) // the cheek turned a little more into the key than the bones have it
   // Two passes. The first marches only and writes the hit's depth (a shader writing depth gets no early depth test, so
   // every layer of the proxy runs it). The second shades without writing depth, testing against the first's: the
-  // early test drops every layer that enters behind the visible surface; any that remain march to that same hit.
+  // early test drops every fragment that enters behind the visible surface; any that remain march to that same hit.
   const MARCH = /* glsl */ `
-        // ---- the march, from where the view ray enters the proxy (the hero close-up marches only round the head)
+        // ---- the march, from where the view ray enters the proxy
         if (length(vEntry - uFocus.xyz) > uFocus.w) discard;
         vec3 ro = vEntry, rd = normalize(vEntry - cameraPosition);
         float camD = length(vEntry - cameraPosition), t = 0.0, dd = 1.0;
@@ -2487,7 +2013,7 @@ function rexImpostor(rex, T) {
           dd = map(ro + rd * t, false);
           if (dd < 0.0013 * (camD + t) + 0.001) { hit = true; break; }
           t += max(dd, 0.006);
-          if (t > 1.3) break; // the surface lies within the shell: a ray that has gone this far missed it
+          if (t > 1.5) break; // through the proxy without touching it
         }
         if (!hit) discard;
         vec3 hitW = ro + rd * t;`
@@ -2495,7 +2021,7 @@ function rexImpostor(rex, T) {
     Object.assign(sh.uniforms, U)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uInflate; varying vec3 vEntry;')
-      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed += normalize(objectNormal) * uInflate;\nvEntry = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvEntry = (modelMatrix * vec4(transformed, 1.0)).xyz;')
   }
   const pre = new THREE.MeshBasicMaterial({ colorWrite: false })
   pre.onBeforeCompile = sh => {
@@ -2544,55 +2070,36 @@ function rexImpostor(rex, T) {
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao; reflectedLight.directDiffuse *= mix(1.0, ao, 0.5);')
   }
   mat.customProgramCacheKey = () => 'trex-sdf'
-  const mesh = new THREE.SkinnedMesh(rex.mesh.geometry, mat)
-  mesh.bind(rex.mesh.skeleton, rex.mesh.bindMatrix)
+  // the proxy: a sphere round the eye (the shot never sees past it)
+  const geo = new THREE.IcosahedronGeometry(0.75, 3)
+  const mesh = new THREE.Mesh(geo, mat)
   mesh.frustumCulled = false
   mesh.renderOrder = 2
+  mesh.receiveShadow = true
   mesh.userData.sdf = U // (for measuring)
-  const depth = new THREE.SkinnedMesh(rex.mesh.geometry, pre)
-  depth.bind(rex.mesh.skeleton, rex.mesh.bindMatrix)
+  const depth = new THREE.Mesh(geo, pre)
   depth.frustumCulled = false
   depth.renderOrder = 1
-  mesh.add(depth) // (skinned to the skeleton: where it hangs doesn't move it)
-  mesh.receiveShadow = true
-  mesh.castShadow = false
+  const group = new THREE.Group()
+  group.add(mesh, depth)
   return {
-    mesh, uniforms: U,
-    update(breath, roar) {
-      B.root.updateWorldMatrix(true, true)
-      U.uBodyM.value.copy(B.root.matrixWorld).invert().premultiply(bodyRest)
-      chain.forEach(({ m, r }, i) => {
-        m.getWorldPosition(v).applyMatrix4(U.uBodyM.value)
-        U.uC.value[i].set(v.x / SQX, v.y, v.z, r * (i >= 9 && i <= 11 ? 1 + breath : 1))
-      })
-      for (let i = 0; i < NC - 1; i++) {
-        const a = U.uC.value[i], b = U.uC.value[i + 1]
-        U.uCB.value[i].set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 2 + Math.max(a.w, b.w))
-      }
-      belly.getWorldPosition(v).applyMatrix4(U.uBodyM.value)
-      U.uBelly.value.set(v.x, v.y, v.z, 1 + breath * 1.5)
-      B.legs.forEach(([thigh, shin, meta, toe], l) => {
-        const o = l * 8, L = U.uLeg.value
-        thigh.getWorldPosition(v); L[o].set(v.x, v.y, v.z, 0)
-        shin.getWorldPosition(v); L[o + 1].set(v.x, v.y, v.z, 0)
-        meta.getWorldPosition(v); L[o + 2].set(v.x, v.y, v.z, 0)
-        toe.getWorldPosition(v); L[o + 3].set(v.x, v.y, v.z, 0)
-        toes[l].forEach((m, k) => { m.getWorldPosition(v); L[o + 4 + k].set(v.x, v.y, v.z, 0) })
-        thighs[l].getWorldPosition(v); U.uThigh.value[l].set(v.x, v.y, v.z, 0)
-        w.set(L[o].x, L[o].y, L[o].z).lerp(v.set(L[o + 3].x, L[o + 3].y, L[o + 3].z), 0.5)
-        U.uLegB.value[l].set(w.x, w.y, w.z, w.distanceTo(v) + 1.1)
-      })
-      B.arms.forEach((a, k) => a.forEach((b, j) => { b.getWorldPosition(v); U.uArm.value[k * 4 + j].set(v.x, v.y, v.z, 0) }))
-      headFrame.copy(B.head.matrixWorld).multiply(headRest).multiply(rex.headM)
-      jawFrame.copy(B.jaw.matrixWorld).multiply(jawRest).multiply(rex.jawM)
+    mesh: group, uniforms: U,
+    /** Its head where the model's is; the proxy round the eye at `eye` (world). */
+    update(eye) {
+      rex.skull(headFrame)
+      rex.jawFrame(jawFrame)
+      jawRel.copy(headFrame).invert().multiply(jawFrame)
+      // the SDF head is smaller than the model's: slid so its near eye sits on the shot's mark
+      headFrame.multiply(turn)
+      v.set(0.485, 0.3, 0.45).applyMatrix4(headFrame).subVectors(eye, v)
+      headFrame.elements[12] += v.x; headFrame.elements[13] += v.y; headFrame.elements[14] += v.z
+      jawFrame.multiplyMatrices(headFrame, jawRel)
       U.uHeadM.value.copy(headFrame).invert()
       U.uJawM.value.copy(jawFrame).invert()
       v.set(0, 0, 0.7).applyMatrix4(headFrame)
       U.uHeadC.value.set(v.x, v.y, v.z, 1.35)
-      v.set(0, -0.12, 0.12).applyMatrix4(headFrame)
-      U.uThroat.value[0].set(v.x, v.y, v.z, 0.22 + roar * 0.05)
-      v.set(0, -0.12, 0.25).applyMatrix4(jawFrame)
-      U.uThroat.value[1].set(v.x, v.y, v.z, 0.2)
+      group.position.copy(eye)
+      U.uFocus.value.set(eye.x, eye.y, eye.z, 1e4)
     },
   }
 }
@@ -2613,11 +2120,10 @@ const SKIN_GLSL = /* glsl */ `
     return vec4(bv, sqrt(best));
   }
   vec3 skin(vec3 p, vec3 n, int id, out vec3 albedo, out float rough, out vec3 emis) {
-    vec3 pb = (uBodyM * vec4(p, 1.0)).xyz;
-    vec3 hp = (uHeadM * vec4(p, 1.0)).xyz;
-    bool onHead = length(p - uHeadC.xyz) < 1.05;
-    vec3 sp = onHead ? hp + vec3(0.0, 0.0, 20.0) : pb; // the hide's own coordinates
-    vec3 nb = mat3(uBodyM) * n; // the normal in the body's frame
+    vec3 hp = (uHeadM * vec4(p, 1.0)).xyz, pb = hp;
+    bool onHead = true;
+    vec3 sp = hp + vec3(0.0, 0.0, 20.0); // the hide's own coordinates
+    vec3 nb = mat3(uHeadM) * n; // the normal in the skull's frame
     float m = fbm3(sp * 1.1), m2 = vnoise3(sp * 3.7 + 3.0);
     vec3 warp = vec3(fbm3(sp * 3.0) * 1.5); // one warp for both layers of cells
     float dors = smoothstep(-0.45, 0.55, nb.y);
@@ -2639,17 +2145,7 @@ const SKIN_GLSL = /* glsl */ `
       tilt += tv * wgt * 1.9 * smoothstep(0.0, 0.55, c.w) * (1.0 - 0.6 * smoothstep(0.5, 0.75, c.w)); // domed beads, softened at their rims
       if (l == 1) crev = smoothstep(0.66, 0.92, c.w) * 0.45;
     }
-    // folds: across the throat and the neck's underside, round the knees; wrinkles round the eye
-    float neck = smoothstep(2.3, 2.8, pb.z) * smoothstep(4.2, 3.6, pb.z) * (1.0 - 0.6 * dors);
-    vec3 bz = normalize(vec3(uBodyM[0][2], uBodyM[1][2], uBodyM[2][2]));
-    float f1 = sin(pb.z * 26.0 + m * 6.0);
-    tilt += bz * f1 * 0.35 * neck;
-    for (int l = ZERO; l < 2; l++) {
-      vec3 kn = uLeg[l * 8 + 1].xyz;
-      float r = length(p - kn), near = smoothstep(0.55, 0.2, r);
-      vec3 ax = normalize(uLeg[l * 8 + 2].xyz - uLeg[l * 8].xyz);
-      tilt += ax * sin(dot(p - kn, ax) * 34.0) * 0.3 * near;
-    }
+    // wrinkles round the eye, scars
     if (onHead) {
       vec3 ec = vec3(0.485, 0.3, 0.45); vec3 he = vec3(abs(hp.x), hp.y, hp.z) - ec;
       float er = length(he.yz), ring = smoothstep(0.2, 0.08, er) * smoothstep(0.04, 0.07, er);
