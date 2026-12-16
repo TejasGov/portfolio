@@ -2,6 +2,15 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import puppeteer from 'puppeteer'
+import { column, rowBands } from '../src/novel/chapters/project-grid.js'
+
+for (let project = 0; project < 5; project++) {
+  const bands = rowBands(38, project)
+  const positions = progress => bands.map(b => column(b, progress, 38))
+  assert.ok(positions(0).every(x => x === 0))
+  assert.ok(new Set(positions(0.5)).size > 5, 'rows moved in lockstep')
+  assert.ok(positions(1).every(x => x === 38), 'edge did not settle straight')
+}
 
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/'
 const cases = [
@@ -86,36 +95,58 @@ for (const { name, ...viewport } of cases) {
       }
     }
     console.log(name, { readyMs: Math.round(metrics.ready), longestLoaderGapMs: Math.round(metrics.longestGap), landingRequests: assets.length })
-    if (name === 'desktop') {
-      await delay(800) // Match the pause after the opening in the cold-load baseline.
-      const artwork = '/projects/record-covers.webp'
+    if (name !== 'no WebGL') {
+      if (name === 'desktop') await delay(800)
+      const artwork = '/projects/smash-cricket.webp'
       assert.ok(!files.includes(artwork), 'Projects artwork loaded on the landing page')
       const start = await page.evaluate(() => performance.now())
-      await page.click('[data-projects]')
+      if (viewport.isMobile) {
+        await page.tap('#landing [aria-haspopup="dialog"]')
+        await page.waitForSelector('#contents[open]')
+        await page.tap('#contents ol > li:nth-child(2) > button')
+      } else {
+        await page.click('[data-projects]')
+      }
       await page.waitForFunction(() =>
         document.querySelector('header .readout')?.textContent === 'Projects' &&
         document.querySelector('.page-turn')?.hidden &&
-        document.querySelectorAll('#p-smash-cricket .record-stack img').length === 8 &&
-        document.querySelector('.record-sleeve canvas')?.getContext('2d').getImageData(256, 256, 1, 1).data[3]
+        document.querySelector('#two .tg-print')?.width > 300
       )
-      assert.equal(files.filter(path => path === artwork).length, 1)
-      assert.ok(!files.includes('/cinema/traveller.glb'), 'a retired project film was loaded')
+      assert.equal((await page.$$('#two nav button')).length, 5)
+      assert.ok(!files.includes('/projects/record-covers.webp'), 'old player artwork was loaded')
       console.log('First Projects jump (ms)', Math.round(await page.evaluate(() => performance.now()) - start))
-      await page.click('[aria-label="Next project"]')
-      await page.waitForSelector('#p-cognifight')
-      await page.click('[aria-label="Project queue"]')
-      await page.waitForSelector('.record-dialog[open]')
-      await page.click('.record-dialog li:nth-child(3) button')
-      await page.waitForSelector('#p-revere')
-      await page.click('.record-sleeve')
-      await page.waitForFunction(() => document.querySelector('.record-preview')?.naturalWidth > 0)
-      assert.equal((await page.$$('.record-dialog .record-links a')).length, 2)
+      const open = id => page.waitForSelector('#tg-sheet:not([inert]) #p-' + id)
+      await page.click('#choose-smash-cricket')
+      await open('smash-cricket')
+      await page.waitForFunction(() => document.querySelector('.tg-photo')?.naturalWidth > 0)
+      assert.equal(files.filter(path => path === artwork).length, 1)
+      assert.equal((await page.$$('.tg-tools img')).length, 8)
+      assert.equal(await page.$eval('#tg-sheet', sheet => sheet.style.clipPath), 'none')
+      assert.ok(await page.$eval('#two', el => el.scrollWidth <= el.clientWidth))
+      await page.click('#choose-revere')
+      if (name === 'desktop') {
+        await page.waitForFunction(() => {
+          const clip = document.querySelector('#tg-sheet').style.clipPath
+          return document.querySelector('#p-smash-cricket') && clip.startsWith('polygon') &&
+            new Set(clip.slice(8, -1).split(',').map(point => point.trim().split(' ')[0])).size > 5
+        })
+      }
+      await open('revere')
+      assert.equal((await page.$$('.tg-actions a')).length, 2)
+      await page.click('#choose-yudhveer')
+      await page.click('#choose-cognifight')
+      await open('cognifight')
+      assert.ok(await page.$$eval('.tg-tools li', items =>
+        items.length === 7 && items.every(li => li.textContent && li.querySelector('img')?.src.endsWith('.svg'))))
       await page.keyboard.press('Escape')
-      await page.waitForSelector('.record-dialog', { hidden: true })
-      await page.keyboard.press('ArrowLeft')
-      await page.waitForSelector('#p-cognifight')
-      assert.ok(await page.$$eval('.record-info .record-stack img', icons =>
-        icons.length === 7 && icons.every(img => img.alt && img.src.endsWith('.svg'))))
+      await page.waitForSelector('#p-cognifight', {hidden: true})
+      if (name === 'desktop') {
+        await page.keyboard.press('/')
+        await page.waitForSelector('#contents[open]')
+        await page.$$eval('#contents button', buttons => buttons.find(b => b.textContent === 'Commit City').click())
+        await open('commit-city')
+        assert.ok(await page.$('.tg-actions a[href*="github.com"]'))
+      }
     }
     assert.deepEqual(errors, [])
   } finally {

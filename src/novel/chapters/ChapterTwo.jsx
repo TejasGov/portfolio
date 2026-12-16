@@ -5,7 +5,7 @@ import { ScrollTrigger } from '../lib/scroll'
 import { LAB, MORE_PROJECTS } from '../content'
 import Setup from '../tech/Setup'
 import Tools from './Tools'
-import ProjectPlayer from './ProjectPlayer'
+import ProjectGallery from './ProjectGallery'
 import '../scroll/m1.css'
 
 const ext = { target: '_blank', rel: 'noreferrer' }
@@ -13,7 +13,7 @@ const ext = { target: '_blank', rel: 'noreferrer' }
 export default function ChapterTwo() {
   return (
     <>
-      <ProjectPlayer />
+      <ProjectGallery />
       <Lobby />
     </>
   )

@@ -13,7 +13,7 @@ const SPELL = { NextJS: 'Next.js' } // one spelling per tool across the data
 const list = s => s.split(/, | · /).map(t => SPELL[t] ?? t)
 // Instant: a smooth scroll back up would sweep through the lobby and the hall.
 const USES = [
-  ...PROJECTS.map((p, i) => ({ title: p.title, tools: list(p.tech), go: () => turnPage('Projects', () => goTo({ chapter: 'two', i }, 'instant')) })),
+  ...PROJECTS.map(p => ({ title: p.title, tools: list(p.tech), go: () => turnPage('Projects', () => goTo({ chapter: 'two', project: p.id }, 'instant')) })),
   ...MORE_PROJECTS.map(p => ({ title: p.title, tools: list(p.bill), go: () => turnPage('More projects', () => goToId(`also-${p.id}`, 'instant')) })),
   ...LAB.map(p => ({ title: p.title, tools: list(p.stack), go: () => turnPage('Lab', () => goToId(`lab-${p.id}`, 'instant')) })),
 ]

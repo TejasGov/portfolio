@@ -9,14 +9,14 @@ import { landAt, landRole } from './film/journey'
 
 /*
  * The Contents: the site's one way to jump around. Every section in the site's order, by its plain name, with
- * each project and each role (newest first, Daiwa first) under it. `go` is { chapter, i | k } for goTo or
+ * each project and each role (newest first, Daiwa first) under it. `go` is { chapter, project | k } for goTo or
  * { id } for goToId; `worlds` are the 3D worlds prepared before the jump lands in them (warmed, below).
  */
 // Only the roles the film shows (film/journey.js ROLES_AT leaves out the ones still ahead); p: the role's own place in the film.
 const ROLES = [...JOURNEY].reverse().flatMap((s, r) => [...s.roles].reverse().filter(x => !x.future).map(x => ({ label: `${x.role} · ${x.org} · ${x.period}`, go: { chapter: 'three', k: JOURNEY.length - 1 - r, p: landRole(x) } })))
 const CONTENTS = [
   { title: 'About', sub: 'Who I am, where I’m from', go: { chapter: 'one' } },
-  { title: 'Projects', sub: 'Five things I built', go: { chapter: 'two', i: 0 }, items: PROJECTS.map((p, i) => ({ label: p.title, go: { chapter: 'two', i } })) },
+  { title: 'Projects', sub: 'Five things I built', go: { chapter: 'two' }, items: PROJECTS.map(p => ({ label: p.title, go: { chapter: 'two', project: p.id } })) },
   { title: 'More projects', sub: 'Four more things I built', go: { id: 'also' }, items: MORE_PROJECTS.map(p => ({ label: p.title, go: { id: `also-${p.id}` } })), links: ALSO_BUILT },
   { title: 'Lab', sub: 'Machine-learning experiments', go: { id: 'lab' }, items: LAB.map(p => ({ label: p.title, go: { id: `lab-${p.id}` } })) },
   { title: 'Tools', sub: 'What I used, and where', go: { id: 'tools' } },
@@ -69,7 +69,6 @@ function land(el) {
   hush(() => el.focus({ preventScroll: true }))
 }
 const jumpKey = ({ chapter, i, k, id }) => id ?? `${chapter}${i ?? k ?? ''}`
-export const projectPosition = (i = 0) => (i + 0.5) / PROJECTS.length
 
 export function goToId(id, behavior = glide()) {
   closeContents()
@@ -79,15 +78,19 @@ export function goToId(id, behavior = glide()) {
 }
 // The exact scroll where an item's card is opaque, from each chapter's progress range (lib/chapters useProgress).
 export function goTo(to, behavior = glide()) {
-  const { chapter, i, k, p } = to
+  const { chapter, project, k, p } = to
   closeContents()
   const el = document.getElementById(chapter)
   if (!el) return
+  if (chapter === 'two') {
+    el.scrollIntoView({ behavior })
+    el.dispatchEvent(new CustomEvent('novel:select-project', { detail: project ?? null }))
+    land(project ? document.getElementById('choose-' + project) : el)
+    return
+  }
   const h = el.offsetHeight, top = el.getBoundingClientRect().top + scrollY
   const y = chapter === 'one'
     ? top + innerHeight * 0.3 // the About card at rest (ChapterOne.jsx onFocus)
-    : chapter === 'two'
-    ? top + (h - innerHeight) * projectPosition(i)
     : chapter === 'five'
     ? top - innerHeight + h * 0.03 * UNIT // 'top bottom' → 'bottom bottom'; the middle of the title card's opaque window (ChapterFive.jsx BEATS[0]), before the perch
     : top + (h - innerHeight) * (p ?? landAt(JOURNEY[k].film)) // Three: its own progress ('top top' → 'bottom bottom'); a role's own window, else just after the place's line has risen
@@ -97,7 +100,7 @@ export function goTo(to, behavior = glide()) {
 }
 
 /**
- * Keyboard way into a card that only exists at one scroll position (a project, a job): hidden cards are inert,
+ * Keyboard way into a card that only exists at one scroll position (a job): hidden cards are inert,
  * so Tab would skip the whole chapter. Focusing this jumps to the card; the next Tab enters its links.
  * A scene's anchor ({ id, worlds }) is scrolled to in place and its world warmed: focus stays on the Jump.
  */
@@ -186,7 +189,7 @@ export default function Book() {
     const onKey = e => {
       const k = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k'
       const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, select, [contenteditable]')
-      if ((!k && !slash) || document.querySelector('.record-dialog[open]')) return
+      if (!k && !slash) return
       e.preventDefault()
       dialog.current.open ? dialog.current.close() : dialog.current.showModal()
     }
@@ -225,7 +228,7 @@ export default function Book() {
       <div aria-hidden="true" className={`pointer-events-none fixed inset-x-0 top-0 z-[49] h-[88px] bg-gradient-to-b from-paper from-65% to-transparent transition-opacity duration-200 min-[380px]:h-[104px] md:h-[120px] ${paper && label !== 'Projects' && !landing ? 'opacity-100' : 'opacity-0'}`} />
       {/* Over the colophon, the same in night: its lines fade out before the buttons instead of showing between them. */}
       <div aria-hidden="true" className={`pointer-events-none fixed inset-x-0 top-0 z-[49] h-[88px] bg-gradient-to-b from-night from-65% to-transparent transition-opacity duration-200 min-[380px]:h-[104px] md:h-[120px] ${credits && !paper ? 'opacity-100' : 'opacity-0'}`} />
-      <header data-player={label === 'Projects' || undefined} className={`pointer-events-none fixed inset-x-0 top-0 z-50 flex items-start justify-between p-3 transition-[opacity,visibility] duration-300 min-[380px]:p-5 md:p-7 ${OFF}`}>
+      <header data-gallery={label === 'Projects' || undefined} className={`pointer-events-none fixed inset-x-0 top-0 z-50 flex items-start justify-between p-3 transition-[opacity,visibility] duration-300 min-[380px]:p-5 md:p-7 ${OFF}`}>
         <a href="#landing" className={`kicker pointer-events-auto ${TAP}`}>Tejas Govind</a>
         <p className={`kicker hidden min-h-11 items-center md:inline-flex ${PILL}`}>{label}</p>
         {/* Under 380px the four 12px pills need the tighter gutter and gap to fit. */}

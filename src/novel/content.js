@@ -5,20 +5,25 @@ const project = id => projectsData.find(p => p.id === id)
 const role = org => workData.find(w => w.org === org)
 const real = url => (url && url !== '#' ? url : null)
 
-/** The five projects in the same order as the illustrated record sleeves. */
+/** The project index, with a pixel accent and vertical crop position for each preview. */
 export const PROJECTS = [
-  { id: 'smash-cricket', shape: 'hand', line: 'Hand cricket, played with your actual hand. A webcam reads 1–6 fingers in under half a second.' },
-  { id: 'cognifight', shape: 'brain', title: 'CogniFlow', line: 'Predicting when someone with ADHD is about to abandon a task, early enough to help.' },
-  { id: 'revere', shape: 'glasses', line: 'Smart glasses that quietly tell someone with Alzheimer’s who they’re talking to.' },
-  { id: 'yudhveer', shape: 'sword', line: 'A sword-and-shield campaign in the browser: five chapters, bosses, deflects.' },
-  { id: 'commit-city', shape: 'city', line: 'A year of GitHub commits, built into a city you can fly around.' },
+  { id: 'smash-cricket', tone: '#e8754d', focus: 51,
+    line: 'Play hand cricket against the computer. Your webcam reads the number of fingers you hold up and turns it into a shot.' },
+  { id: 'cognifight', title: 'CogniFlow', tone: '#a885e9', focus: 56,
+    line: 'An attention assistant for people with ADHD. It looks for changes in focus to predict when someone might leave a task unfinished.' },
+  { id: 'revere', tone: '#f38a91', focus: 40,
+    line: 'Smart glasses for people with Alzheimer’s. A quiet audio cue reminds the wearer who they’re talking to and how they know them.' },
+  { id: 'yudhveer', tone: '#e89446', focus: 52,
+    line: 'A five-chapter action game in your browser. Explore hand-built worlds, learn to time each deflection and take on the bosses.' },
+  { id: 'commit-city', tone: '#28b59b', focus: 47,
+    line: 'A year of GitHub activity becomes a city you can explore. Each day is a building. The more you commit, the taller it grows.' },
 ].map(p => {
   const d = project(p.id)
   return {
     ...p,
     title: p.title ?? d.title.replace(/ – .*/, ''),
     category: d.category,
-    image: d.image,
+    image: '/projects/' + p.id + '.webp',
     shortCategory: d.shortCategory,
     tech: d.tech ?? d.stack?.join?.(', ') ?? '',
     link: real(d.link),
