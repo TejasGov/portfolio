@@ -1,0 +1,49 @@
+{
+  "fetched": "2026-12-11",
+  "profile": "https://github.com/TejasGov",
+  "publicRepos": 30,
+  "repos": [
+    {
+      "name": "portfolio",
+      "url": "https://github.com/TejasGov/portfolio",
+      "language": "JavaScript",
+      "pushed": "2026-12-05",
+      "about": null
+    },
+    {
+      "name": "Ultrack",
+      "url": "https://github.com/TejasGov/Ultrack",
+      "language": "JavaScript",
+      "pushed": "2026-11-17",
+      "about": null
+    },
+    {
+      "name": "Stratos",
+      "url": "https://github.com/TejasGov/Stratos",
+      "language": "TypeScript",
+      "pushed": "2026-11-06",
+      "about": null
+    },
+    {
+      "name": "Past-Sins",
+      "url": "https://github.com/TejasGov/Past-Sins",
+      "language": "GDScript",
+      "pushed": "2026-10-31",
+      "about": "A Godot based prison escape game with a pivotal backstory."
+    },
+    {
+      "name": "film-find-forge",
+      "url": "https://github.com/TejasGov/film-find-forge",
+      "language": "TypeScript",
+      "pushed": "2026-10-30",
+      "about": null
+    },
+    {
+      "name": "echoscribe",
+      "url": "https://github.com/TejasGov/echoscribe",
+      "language": "TypeScript",
+      "pushed": "2026-10-13",
+      "about": "EchoScribe: Ambient clinical AI scribe with dual-stream processing, BioNLP entity linking, and real-time SOAP synthesis."
+    }
+  ]
+}

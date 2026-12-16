@@ -24,6 +24,7 @@ uniform sampler2D inputBuffer; uniform highp sampler2D depthBuffer; uniform high
 uniform mat4 uInvProj; uniform mat4 uCamWorld; uniform vec2 uTexel; uniform float uTime;
 uniform vec3 uOrigin; uniform float uR; uniform float uBand; uniform float uColorBehind;
 uniform float uPlane; uniform vec3 uDir; uniform float uLines;
+uniform float uCell;
 uniform vec3 uTint; uniform vec3 uTint2; uniform float uAuto; uniform float uGrid; uniform float uShimmer; uniform float uRaw;
 uniform vec3 uPaper; uniform vec3 uInk; uniform vec3 uKey; uniform float uScale; uniform float uDpr;
 varying vec2 vUv;
@@ -82,20 +83,31 @@ void main() {
 
   // ---- the wave
   // A growing sphere from the origin, or (uPlane) a flat front that travels along uDir.
-  float reach = uPlane > 0.5 ? dot(world - uOrigin, uDir) : length(world - uOrigin);
+  // Sample the front once at the centre of each square. The photograph,
+  // hatching and text keep their full resolution right up to the edge.
+  vec3 wave = world;
+  if (uCell > 0.0) {
+    float size = max(1.0, floor(uCell * uDpr));
+    vec2 uv = (floor(px / size) + 0.5) * size * uTexel;
+    vec3 samplePosition = viewAt(min(uv, vec2(1.0)));
+    // A cell straddling the skyline can sample the far plane. In that case
+    // keep the foreground edge on its own surface.
+    if (-samplePosition.z < 2.0 * zc) wave = (uCamWorld * vec4(samplePosition, 1.0)).xyz;
+  }
+  float reach = uPlane > 0.5 ? dot(wave - uOrigin, uDir) : length(wave - uOrigin);
   // The sky: last to bloom from a point; with a travelling front, it takes the colour of where the camera stands.
   float farReach = uPlane > 0.5 ? dot(uCamWorld[3].xyz - uOrigin, uDir) : 250.0;
   // A wavy front: a long swell and a fine ripple of noise, both drifting.
-  float swell = (noise3(world * 0.07 + vec3(0.0, uTime * 0.02, 0.0)) - 0.5) * uBand * 2.2;
-  float ripple = (noise3(world * 0.5 + vec3(uTime * 0.06, 0.0, uTime * 0.04)) - 0.5) * uBand * 0.45;
+  float time = uCell > 0.0 ? 0.0 : uTime;
+  float swell = (noise3(wave * 0.07 + vec3(0.0, time * 0.02, 0.0)) - 0.5) * uBand * 2.2;
+  float ripple = (noise3(wave * 0.5 + vec3(time * 0.06, 0.0, time * 0.04)) - 0.5) * uBand * 0.45;
   float d = (far ? farReach : reach) - uR + (far ? 0.0 : swell + ripple);
-  // Feathered across the band and never narrower than a pixel and a half, so the front never stair-steps.
   float fw = clamp(fwidth(d), 1e-4, uBand * 0.25);
-  float feather = max(uBand * 0.3, fw * 1.5);
+  vec2 grad = vec2(dFdx(d), dFdy(d));
+  float feather = uCell > 0.0 ? uBand * 0.10 : max(uBand * 0.3, fw * 1.5);
   float behind = 1.0 - smoothstep(-feather, feather, d);
   float colourK = uColorBehind > 0.5 ? behind : 1.0 - behind;
   // Near the front the world refracts, as through a lens of moving water (one offset: a colour split read as a tear).
-  vec2 grad = vec2(dFdx(d), dFdy(d));
   float near = exp(-abs(d) / max(uBand * 0.7, 0.01)) * (far ? 0.0 : 1.0) * uShimmer;
   vec3 world_col = src.rgb;
   if (near > 0.02) {
@@ -125,7 +137,7 @@ void main() {
   // The crest: a crisp core, a soft two-scale halo and a few glints, brighter as colour arrives than as it leaves.
   float core = 1.0 - smoothstep(0.0, max(fw * 1.5, uBand * 0.02), abs(d));
   float halo = exp(-abs(d) / max(uBand * 0.18, 0.01)) * 0.55 + exp(-abs(d) / max(uBand * 0.8, 0.01)) * 0.25;
-  float glint = step(0.986, fract(sin(dot(floor(px / (6.0 * uScale)) + floor(uTime * 6.0), vec2(12.99, 78.23))) * 43758.5)) * exp(-abs(d) / max(uBand * 0.3, 0.01));
+  float glint = step(0.986, fract(sin(dot(floor(px / (6.0 * uScale)) + floor(time * 6.0), vec2(12.99, 78.23))) * 43758.5)) * exp(-abs(d) / max(uBand * 0.3, 0.01));
   col += crestCol * (core * 0.85 + halo * 0.5 + glint * 0.9) * mix(0.35, 1.0, uColorBehind) * (far ? 0.0 : 1.0);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -139,6 +151,7 @@ export class SketchPass extends Pass {
     const lin = hex => new THREE.Color(hex) // THREE.Color converts sRGB hex to linear
     this.fullscreenMaterial = new THREE.ShaderMaterial({
       uniforms: {
+        uCell: { value: 0 },
         inputBuffer: { value: null }, depthBuffer: { value: null }, tNoise: { value: noise },
         uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() },
         uTime: { value: 0 }, uOrigin: { value: new THREE.Vector3() }, uR: { value: 1e5 }, uBand: { value: 1.2 }, uColorBehind: { value: 1 }, uPlane: { value: 0 }, uDir: { value: new THREE.Vector3(1, 0, 0) }, uLines: { value: 1 },

@@ -1,0 +1,391 @@
+/* The chapter is the scroll track. Everything inside its sticky viewport
+   uses the same coordinate system, including the two sides of the strip. */
+#two {
+  position: relative;
+  z-index: 2;
+  height: 500svh;
+  background: var(--paper);
+  outline: none;
+  view-timeline: --projects block;
+}
+.record-stage {
+  --size: min(44svh, 32vw, 440px);
+  --column: max(370px, var(--size));
+  --mx: 0px;
+  --my: 0px;
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: clip;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 72%, #fffbf2 3%, transparent 54%),
+    radial-gradient(ellipse at 32% 48%, #e2ddf9, transparent 50%),
+    radial-gradient(ellipse at 72% 46%, #ffdcc5, transparent 55%),
+    linear-gradient(#f7f5f0, #f3f0ed 64%, var(--paper));
+  color: #1a191c;
+  font: 450 16px/1.4 var(--font-sans);
+  touch-action: pan-y pinch-zoom;
+}
+.record-stage::before {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: 4% 16% 25%;
+  background-color: var(--accent);
+  mask-image: radial-gradient(closest-side, black, transparent);
+  opacity: .24;
+}
+header[data-player] .tone-paper, header[data-player] + [data-folio] {
+  background: #fffaf38c;
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 0 0 1px #34313b21, 0 2px 4px #20162309;
+  border-radius: 22px;
+}
+header[data-player] .readout {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: none;
+  background: transparent;
+  font-weight: 560;
+  letter-spacing: .18em;
+}
+@media (min-width: 768px) and (max-width: 880px), (min-width: 1024px) and (max-width: 1160px) {
+  header[data-player] .readout { position: static; transform: none }
+}
+@media (max-width: 370px) {
+  header[data-player] .kicker { font-size: 11px; letter-spacing: .08em }
+}
+.record-stage :is(button, a, input) { cursor: pointer }
+.record-stage :focus-visible { outline: 3px solid #5947d4; outline-offset: 3px }
+
+/* Four adjacent crops of a curved strip. Their off-centre origins match
+   the y² displacement in bend(). The right strip travels the other way. */
+.record-rack {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent, #000 26% 74%, transparent);
+}
+.record-ribbon {
+  --step: 33svh;
+  --width: min(20vw, 36svh);
+  --inset: min(6vw, (100vw - var(--column)) / 2 - var(--width) - 60px);
+  position: absolute;
+  top: 50%;
+  height: calc(4 * var(--step));
+  width: var(--width);
+  z-index: 0;
+  pointer-events: none;
+  translate: 0 -50%;
+}
+.record-ribbon.is-left { left: var(--inset); --sign: 1 }
+.record-ribbon.is-right { right: var(--inset); --sign: -1 }
+.record-strip {
+  height: 100%;
+  transform: translate(calc(var(--mx) * var(--sign)), calc(var(--my) * var(--sign)));
+}
+.record-panel {
+  --offset: -.0575;
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 25%;
+  translate: calc(var(--offset) * 100% * var(--sign));
+  pointer-events: auto;
+  place-items: center;
+  transform-origin: center;
+}
+.record-panel:first-child, .record-panel:last-child { --offset: -.5175 }
+.record-panel canvas {
+  width: 240%;
+  height: 160%;
+  max-width: none;
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 12px 17px #28132630);
+}
+.record-panel span {
+  z-index: 1;
+  margin-top: 32%;
+  padding: 6px 14px;
+  border-radius: 99px;
+  font-size: 14px;
+  font-weight: 540;
+  background: #17171abe;
+  backdrop-filter: blur(10px);
+  color: white;
+  opacity: 0;
+}
+@media (hover: hover) {
+  .record-panel:hover { z-index: 1; scale: 1.025 }
+  .record-panel:hover span { opacity: 1 }
+  .record-heading h2 button:hover { text-decoration: underline; text-underline-offset: .14em; text-decoration-thickness: 1px }
+  .record-links a:hover, .record-controls button:not(.record-play):hover, .record-dialog .record-heading button:hover { background: #17151c0c }
+}
+
+/* Now playing */
+.record-player {
+  position: relative;
+  width: var(--column);
+  z-index: 1;
+  margin-top: 4svh;
+}
+.record-art {
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  margin: 0 auto clamp(18px, 3.8svh, 42px);
+  transform: translateX(-10%);
+}
+.record-sleeve, .record-sleeve canvas, .record-sleeve::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 4%;
+}
+.record-sleeve {
+  background: var(--accent);
+  box-shadow: 0 24px 40px -12px #41142542, 0 8px 16px -6px #26152342, 2px 2px 2px #24181c66;
+}
+.record-sleeve > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.record-sleeve::after {
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(100deg, #fff4, transparent 26%, transparent 75%, #ffefdb28);
+  box-shadow: inset 0 0 0 1px #ffffff52, inset 4px 0 3px -3px #ffffff70, inset -3px 0 3px -2px #250e1838;
+}
+.record-sleeve span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 4%;
+  bottom: 4%;
+  width: 36px;
+  height: 36px;
+  color: white;
+  background: #15111a66;
+  backdrop-filter: blur(8px);
+  border: 1px solid #fff4;
+  border-radius: 50%;
+}
+.record-disc {
+  position: absolute;
+  inset: 2%;
+  transform: translateX(26%);
+  background: #121213;
+  box-shadow: 0 16px 28px -10px #18142173, 0 0 0 1px #000;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.record-disc > div {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle, #201f1e 1.2%, var(--accent) 1.4% 21%, #0e0e10 21.2% 24%, transparent 24.2% 65%, #100e10 66%, #36353a 69%, #0a0a0b 70%),
+    repeating-radial-gradient(circle, #ffffff22 0, #0006 .65px, transparent 1.65px, #2523264d 2.2px),
+    conic-gradient(from 15deg, #111013, #393942 10%, #8e8890 14%, #1e1b1d 19%, #101012 28%, #373839 35%, #0a090c 42%, #1b1a1d 49%, #64616a 62%, #171618 70%, #2b292c 92%, #111013);
+}
+.record-heading, .record-controls, .record-track, .record-stack, .record-links {
+  display: flex;
+  align-items: center;
+}
+.record-heading, .record-controls { justify-content: space-between }
+.record-heading :is(h2,h3) {
+  font-size: clamp(30px, 4.5svh, 42px);
+  font-weight: 670;
+  letter-spacing: -.048em;
+  line-height: 1.12;
+}
+.record-heading h2 button { letter-spacing: inherit; text-align: left }
+.record-links a, .record-controls button, .record-dialog .record-heading button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.record-links { margin-right: -8px }
+.record-line {
+  margin: 5px 0 0;
+  min-height: 2.8em;
+  color: #504b50;
+  font-size: clamp(15px, 1.95svh, 17px);
+  line-height: 1.4;
+  letter-spacing: -.01em;
+}
+.record-stack { gap: 16px; margin-top: clamp(12px, 2.2svh, 22px) }
+.record-stack img { width: 22px; height: 22px; object-fit: contain }
+.record-info .record-stack li { position: relative; cursor: help }
+.record-info .record-stack li:hover::before {
+  content: attr(data-tech);
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  font-size: 12px;
+  color: white;
+  background: #19191b;
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+.record-track {
+  gap: 13px;
+  height: 44px;
+  margin-block: 8px 2px;
+  font: 500 12px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.record-track span:last-child { color: #69636a }
+.record-track input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  appearance: none;
+  touch-action: none;
+  background: linear-gradient(to right, #1a191c var(--position), #1a191c2a var(--position)) center / 100% 3px no-repeat;
+}
+.record-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #19181b;
+}
+.record-track input::-moz-range-thumb { width: 12px; height: 12px; background: #19181b; border: 0; border-radius: 50% }
+.record-controls { margin: 0 -9px }
+.record-controls svg { width: 23px; height: 23px }
+.record-controls button:is(:first-child, :last-child) { color: #55515b }
+.record-controls .record-play {
+  height: clamp(56px, 8svh, 68px);
+  width: auto;
+  aspect-ratio: 1;
+  background: #17171a;
+  color: white;
+  box-shadow: 0 5px 14px #2216242b, inset 0 1px 1px #fff3;
+}
+.record-play .lucide-play { margin-left: 4px }
+.record-controls button:active { scale: .92 }
+
+/* The single dialog hosts either the list or the uncropped project preview. */
+.record-dialog {
+  margin: auto;
+  width: min(38rem, calc(100vw - 32px));
+  max-height: 88dvh;
+  overscroll-behavior: contain;
+  background: #fbf9f4;
+  color: #1a191c;
+  border-radius: 24px;
+  box-shadow: 0 32px 100px #20162242;
+}
+.record-dialog::backdrop { background: #27212b63; backdrop-filter: blur(12px) }
+html:has(.record-dialog[open]) { overflow-y: hidden }
+.record-dialog > div { padding: clamp(16px, 4vw, 28px) }
+.record-dialog h3 { font-size: 28px }
+.record-dialog .record-heading { margin-bottom: 16px }
+.record-dialog ol button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 16px;
+  padding: 10px;
+  border-radius: 12px;
+  text-align: left;
+  font-weight: 610;
+}
+.record-dialog ol button:is([aria-current], :hover) { background: #2213270d }
+.record-dialog small { display: block; font-size: 13px; color: #655e6a; font-weight: 450 }
+.record-thumb {
+  background-image: url('/projects/record-covers.webp');
+  background-size: 300% 200%;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 7px;
+}
+.record-preview { width: 100%; max-height: 50dvh; object-fit: contain; margin-bottom: 16px }
+.record-dialog .record-stack { flex-wrap: wrap; gap: 12px 18px; font-size: 14px }
+.record-dialog .record-stack li { display: flex; gap: 7px; align-items: center }
+.record-dialog .record-links { gap: 10px; margin: 22px 0 0 }
+.record-dialog .record-links a {
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  width: auto;
+  padding: 0 16px;
+  border-radius: 24px;
+  color: white;
+  background: #1a191c;
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .record-strip { transition: transform .55s cubic-bezier(.18,.61,.27,1) }
+  .record-stage::before, .record-disc { transition: background-color .75s, transform .62s var(--ease-out) }
+  .record-panel, .record-panel span, .record-controls button { transition: scale .25s, opacity .25s, background-color .25s }
+  .record-stage[data-playing] .record-disc { transform: translateX(var(--extended, 39%)) }
+  .record-controls .record-play:hover { scale: 1.06 }
+  .record-stage[data-playing] .record-disc > div { animation: record-spin 8s infinite linear }
+  @supports (animation-timeline: view()) and (animation-range: contain) {
+    .record-ribbon {
+      animation: record-parallax linear both;
+      animation-timeline: --projects;
+      animation-range: contain;
+    }
+  }
+}
+@keyframes record-spin { to { transform: rotate(360deg) } }
+@keyframes record-parallax {
+  from { transform: translateY(calc(var(--sign) * min(8svh, 7vw))) }
+  to { transform: translateY(calc(var(--sign) * -1 * min(8svh, 7vw))) }
+}
+@media (max-aspect-ratio: 5/4) {
+  .record-stage { --size: min(41svh, 44vw) }
+  .record-ribbon { --width: 27vw; --step: min(29svh, 31vw) }
+}
+@media (max-width: 740px) {
+  .record-stage { --extended: 29%; --column: min(84vw, 370px); --size: min(60vw, 36svh) }
+  .record-art { margin-bottom: 5svh }
+  .record-ribbon { --step: 26vw; --width: 29vw; --inset: -18vw; top: 35%; opacity: .85 }
+  .record-rack { mask-image: linear-gradient(transparent 6%, black 24% 46%, transparent 61%) }
+  .record-heading h2 { font-size: clamp(26px, 7.4vw, 34px) }
+  .record-line { font-size: 15px }
+  .record-stack { justify-content: flex-start; gap: clamp(11px, 3.5vw, 18px) }
+  .record-stack img { width: 21px; height: 21px }
+}
+@media (max-width: 385px), (max-height: 530px) and (max-width: 705px) and (orientation: landscape) {
+  .record-line { min-height: 4.2em }
+}
+@media (max-height: 650px) {
+  .record-stage { --size: min(54vw, 34svh) }
+  .record-art { margin-bottom: 12px }
+  .record-track { margin-top: 0 }
+  .record-heading h2 { font-size: 26px }
+  .record-line { margin: 0; font-size: 14px }
+  .record-stack { margin-top: 10px }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .record-stage { --size: min(31vw, 59svh); --column: min(45vw, 340px) }
+  .record-player { display: flex; width: auto; align-items: center; gap: 6vw; margin-top: 36px }
+  .record-art { margin-bottom: 0 }
+  .record-info { width: var(--column) }
+  .record-ribbon { --inset: -18vw; --width: 23vw }
+  .record-controls .record-play { height: 48px }
+  .record-stack { gap: 10px }
+  .record-stack img { width: 18px; height: 18px }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  header[data-player] + [data-folio] { display: none }
+}

@@ -1,0 +1,97 @@
+/*
+ * M2, My setup: one picture in four frame shapes (refs/design/scroll-integration-spec.md, section 3). tech/m2.js renders it.
+ * All of it sits behind one gate, the same line as GATE in m2.js. Outside the gate the section is the plain page it was:
+ * in flow, the live figure in its tray. The gate is in the stylesheet, not a class set by script, so a reload restores
+ * the scroll against the right height from the first layout.
+ */
+.setup-fx {
+  display: none;
+}
+
+@media (min-width: 761px) and (min-height: 560px) and (prefers-reduced-motion: no-preference) {
+  .setup-m2 {
+    height: 280svh; /* 100svh to arrive, 180svh pinned */
+    scroll-margin-top: 0; /* a Contents jump lands as the stage pins: the heading under the bar, the card setting off */
+  }
+  /* No overflow rule: the stage is not a scroll container, so focus cannot shift it. The moving layer clips itself. */
+  .setup-stick {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr); /* the tray takes the room under the heading and no more */
+    row-gap: 3.5svh;
+    padding: calc(72px + 3svh) 0 5svh;
+  }
+  .setup-head {
+    justify-self: start; /* as wide as its words: m2.js measures where the frame would touch it */
+    max-width: calc(100% - min(50vw, 118svh) - 2vw); /* clear of the wide frame (.s1) beside it */
+    will-change: transform, opacity;
+  }
+  /* The tray is not there until the frame comes to rest in it; then the live figure takes over from the picture. */
+  .setup-m2 .tray-paper {
+    margin-top: 0;
+    max-height: min(62svh, 100%);
+    opacity: 0;
+    pointer-events: none; /* and the wheel is never taken by the figure's page while the frame is moving */
+  }
+  .setup-m2[data-live] .tray-paper {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Where the frame rests. s0 and s1 keep to the text column; s2 is the screen; the fourth stop is the tray itself. */
+  .setup-stop {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .setup-stop.s0 { left: 0; top: 40svh; width: 15vw; aspect-ratio: 4 / 5; border-radius: 10px; --z: 1.75; --fx: 0.335; --fy: 0.6; } /* close on the laptop */
+  .setup-stop.s1 { right: 0; top: calc(72px + 3svh); width: min(50vw, 118svh); aspect-ratio: 16 / 10; border-radius: 14px; --z: 1.08; --fy: 0.54; }
+  .setup-stop.s2 { inset: 14px; border-radius: 16px; --z: 1.14; --fy: 0.54; }
+
+  /* The moving layer: as wide as the screen (m2.js sets left and width), the frame a clip-path on it. */
+  .setup-fx {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    overflow: clip;
+    pointer-events: none;
+  }
+  .setup-m2[data-live] .setup-fx {
+    opacity: 0;
+    transition: opacity 0.3s linear; /* the one timed change: a swap between two pictures of the same thing. Back up, it is at once */
+  }
+  .setup-frame {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    background: #f6f0e4; /* the card's ground. The picture has none of its own, so it never has to cover a tray of another shape */
+    will-change: clip-path;
+  }
+  .setup-frame img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    max-width: none;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  .setup-rim { /* the hairline: the frame's rectangle, 1 px larger, under it */
+    position: absolute;
+    inset: 0;
+    background: rgb(23 20 15 / 0.2);
+    will-change: clip-path;
+  }
+  .setup-shade { /* the soft drop: a small shadow scaled to the frame, so no blurred shadow is repainted as the frame grows */
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100px;
+    height: 100px;
+    transform-origin: 0 0;
+    box-shadow: 0 6px 9px -5px rgb(40 26 10 / 0.55);
+    will-change: transform, opacity;
+  }
+}

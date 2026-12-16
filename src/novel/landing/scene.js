@@ -9,6 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { sound } from '../lib/sound'
+import { compilePasses, compilePrograms, loadTextureImage } from '../lib/webgl'
 import { sfx } from './audio'
 
 /*
@@ -35,6 +36,7 @@ const canvas = $('gl'), section = $('landing'), sheet = $('sheet'), veil = $('ve
 // The billing rides in the footer here: the name stands low on the floor, as in the concept.
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+renderer.debug.checkShaderErrors = import.meta.env.DEV
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 1.75))
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.0
@@ -114,10 +116,26 @@ const GLSL = /* glsl */ `
 
 // ---------------------------------------------------------------------------------------------- the stage (baked)
 const manager = new THREE.LoadingManager()
-const texLoader = new THREE.TextureLoader(manager)
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+const yieldToBrowser = () => window.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0))
+
+const textures = []
+let upload = Promise.resolve()
+function texture(url, flip = true) {
+  const t = new THREE.Texture()
+  t.flipY = flip
+  textures.push(loadTextureImage(url, flip, manager).then(data => {
+    t.image = data
+    t.needsUpdate = true
+    // Only one texture upload per frame. Several 4K maps together used to
+    // occupy the entire first render, freezing the opening animation.
+    upload = upload.then(nextFrame).then(() => renderer.initTexture(t))
+    return upload
+  }))
+  return t
+}
 const bakedTex = url => {
-  const t = texLoader.load(url)
-  t.flipY = false // glTF UVs
+  const t = texture(url, false)
   t.colorSpace = THREE.NoColorSpace // log-encoded data, not colour
   t.anisotropy = 8
   return t
@@ -127,7 +145,7 @@ const floorMap = bakedTex('/landing/stage_floor.webp')
 // The surfaces, as bricelab.dev builds them: photo-scanned textures tiling at their true scale over the baked light.
 // CC0 scans from Poly Haven (polyhaven.com): dark_rock for the stones, monastery_stone_floor for the floor.
 const scan = (url, srgb) => {
-  const t = texLoader.load(url)
+  const t = texture(url)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
   t.anisotropy = 8
@@ -252,31 +270,35 @@ function makeFloor(geo) {
     },
   })
   for (const k in U) floor.material.uniforms[k] = U[k] // Reflector clones its uniforms: share the live ones again
+  // Use the exact textures scheduled for upload, even if the mesh arrived first.
+  const maps = { uMap: floorMap, uDiff: slabDiff, uNor: slabNor, uRough: slabRough }
+  for (const [key, map] of Object.entries(maps)) floor.material.uniforms[key].value = map
   floor.rotation.x = -Math.PI / 2
   scene.add(floor)
 }
 
-const gltfLoader = new GLTFLoader(manager).setDRACOLoader(new DRACOLoader().setDecoderPath('/draco/'))
+const draco = new DRACOLoader(manager).setDecoderPath('/draco/').preload()
+const gltfLoader = new GLTFLoader(manager).setDRACOLoader(draco)
+const metadata = fetch('/landing/stage_meta.json').then(r => r.json())
 const stageReady = Promise.all([
   gltfLoader.loadAsync('/landing/stage.glb'),
-  fetch('/landing/stage_meta.json').then(r => r.json()),
-]).then(([gltf, meta]) => {
+  metadata,
+]).then(async ([gltf, meta]) => {
   U.uLantern0.value.fromArray(meta.lanterns[0])
   U.uLantern1.value.fromArray(meta.lanterns[1])
   lanternGlows.forEach((g, k) => g.position.fromArray(meta.lanterns[k]))
-  const plants = makePlants(meta.feet) // the loader waits for them too
-  gltf.scene.traverse(o => {
-    if (!o.isMesh) return
+  const meshes = []
+  gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o) })
+  for (const o of meshes) {
     o.updateWorldMatrix(true, false)
     const geo = o.geometry.clone().applyMatrix4(o.matrixWorld)
     if (o.name.startsWith('floor')) makeFloor(geo)
     else {
       const mesh = new THREE.Mesh(geo, stonesMat)
       scene.add(mesh)
-      makeBlueprint(mesh)
+      await makeBlueprint(mesh)
     }
-  })
-  return plants
+  }
 })
 
 // The sky. All round: deep blue night and sharp procedural stars. Behind the stones: a painted Milky Way
@@ -311,7 +333,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(110, 64, 32), new THREE.Shad
 }))
 scene.add(sky)
 const SKY_ARC = THREE.MathUtils.degToRad(140), SKY_R = 100 // a 21:9 4K panorama over 140 degrees: about the screen's own pixel density
-const skyTex = texLoader.load(phone ? '/landing/sky-phone.webp' : '/landing/sky.webp') // 4096 px (2048 on phones), from a 6256 px FLUX 3 render
+const skyTex = texture(phone ? '/landing/sky-phone.webp' : '/landing/sky.webp') // 4096 px (2048 on phones), from a 6256 px FLUX 3 render
 skyTex.colorSpace = THREE.SRGBColorSpace
 skyTex.anisotropy = 8
 skyTex.generateMipmaps = true
@@ -538,14 +560,19 @@ scene.add(dust)
 // ---------------------------------------------------------------------------------------------- the blueprint
 // Before the light, the stone circle is there only as points: fine, cool, sampled over every stone's surface (as
 // bricelab.dev shows its atrium as points before it materialises). The wave turns them to stone as it passes.
-function makeBlueprint(mesh) {
+async function makeBlueprint(mesh) {
+  let deadline = performance.now() + 8
   const n = phone ? 11000 : 26000
   const sampler = new MeshSurfaceSampler(mesh).build()
   const pos = new Float32Array(n * 3), seed = new Float32Array(n), v = new THREE.Vector3()
   for (let i = 0; i < n; i++) {
     sampler.sample(v)
-    pos.set([v.x, v.y, v.z], i * 3)
+    v.toArray(pos, i * 3)
     seed[i] = Math.random()
+    if (i % 4096 === 0 && performance.now() >= deadline) {
+      await yieldToBrowser()
+      deadline = performance.now() + 8
+    }
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
@@ -586,8 +613,7 @@ const PLANTS = {
   moss: { url: '/landing/plants/moss_01/moss_01.gltf', tex: 'moss_01', size: [0.07, 0.14], wide: true },
 }
 const plantTex = (name, file, srgb) => {
-  const t = texLoader.load(`/landing/plants/${name}/textures/${file}`)
-  t.flipY = false // glTF UVs
+  const t = texture(`/landing/plants/${name}/textures/${file}`, false)
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
   return t
 }
@@ -621,10 +647,15 @@ const plantMat = name => new THREE.ShaderMaterial({
       gl_FragColor = vec4(mix(alb * light * 0.75 * reveal(vWorld).x, ${BG}, fogK(vDist)), 1.0);
     }`,
 })
-async function makePlants(feet) {
+async function makePlants() {
   const kinds = {}
   await Promise.all(Object.entries(PLANTS).map(async ([kind, def]) => {
-    const gltf = await gltfLoader.loadAsync(def.url)
+    // Only the geometry survives. Skip the scans' unused PBR materials and
+    // fetch the two maps our shader actually samples alongside the meshes.
+    const mat = plantMat(def.tex)
+    const model = await fetch(def.url).then(r => r.json())
+    for (const mesh of model.meshes) for (const primitive of mesh.primitives) delete primitive.material
+    const gltf = await gltfLoader.parseAsync(model, THREE.LoaderUtils.extractUrlBase(def.url))
     const variants = []
     gltf.scene.updateMatrixWorld(true)
     gltf.scene.traverse(o => {
@@ -636,8 +667,9 @@ async function makePlants(feet) {
       const span = def.wide ? Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) : bb.max.y - bb.min.y
       variants.push({ g, span })
     })
-    kinds[kind] = { def, variants, mat: plantMat(def.tex), spots: [] }
+    kinds[kind] = { def, variants, mat, spots: [] }
   }))
+  const { feet } = await metadata
   const put = (kind, x, z, y = 0) => kinds[kind].spots.push([x, y, z])
   const clear = (x, z) => Math.hypot(x, z) > 3.05 && !(Math.abs(x) < 3.4 && z > 4.3 && z < 7.0) // the pool and the name stay clear
   feet.forEach(([x, z, w, d, yaw], i) => {
@@ -715,9 +747,13 @@ async function bustCloud(SW) {
   const ss = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
   const pos = [], bright = [], seed = []
   const aspect = SW / SH
+  let deadline = performance.now() + 8
   for (let iy = 1; iy < SH - 1; iy++) for (let ix = 1; ix < SW - 1; ix++) {
+    if (ix === 1 && iy % 8 === 0 && performance.now() >= deadline) {
+      await yieldToBrowser()
+      deadline = performance.now() + 8
+    }
     const u0 = ix / SW, v0 = iy / SH
-    // The shoulders fade out sideways and downward, like a bust's base dissolving: never a hard crop.
     // The shoulders fade out sideways and downward, like a bust's base dissolving: never a hard crop.
     const mask = (m[(iy * SW + ix) * 4 + 3] / 255) * (1 - ss(0.3, 0.5, Math.abs(u0 - 0.53))) * (1 - ss(0.66, 0.86, v0))
       * (v0 < 0.5 ? 1 : 1 - ss(0.84, 1.08, Math.hypot((u0 - 0.55) / 0.56, (v0 - 0.5) / 0.42))) // the shoulders' outer corners round off, like a bust's
@@ -746,7 +782,7 @@ async function bustCloud(SW) {
     dir.randomDirection()
     dir.y = 0.12 + Math.abs(dir.y) * 0.88 // the sky, all round: never below the horizon
     dir.normalize().multiplyScalar((60 + Math.random() * 35) / HEAD_H)
-    start.set([dir.x, dir.y, dir.z], i * 3)
+    dir.toArray(start, i * 3)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
@@ -985,17 +1021,19 @@ async function layout() {
 }
 
 // ---------------------------------------------------------------------------------------------- loading
-// The counter follows the real loads (the stage and its light maps through the manager, then the photo and the
-// font), eased so it never jumps.
-let loaded = 0, shown = 0
-manager.onProgress = (_, done, total) => (loaded = Math.max(loaded, (done / total) * 0.85))
+// Reserve the last part of the counter for linking and the first complete frame.
+let loaded = 0, shown = 0, lastPct = -1
+manager.onProgress = (_, done, total) => (loaded = Math.max(loaded, (done / total) * 0.82))
 const ready = Promise.all([
   stageReady,
+  makePlants(),
   bustCloud(phone ? 360 : 600).then(g => {
     bust.geometry = g
   }),
   document.fonts.load('800 100px "Archivo Variable"').catch(() => {}),
-]).then(() => (loaded = 1))
+])
+// All texture requests (including plant materials) start synchronously above.
+const uploaded = Promise.all(textures)
 
 // ---------------------------------------------------------------------------------------------- the loop
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -1006,7 +1044,7 @@ addEventListener('pointermove', e => {
   pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1)
 })
 
-let p = 0, opened = -1, readyAt = -1, laidOut = false
+let p = 0, opened = -1, readyAt = -1, frame
 // The opening's cues are scheduled on the audio clock as it begins (silent unless the site's sound is on).
 sound.subscribe(on => sfx.set(on)) // the site's switch: the landing's own sounds follow it
 function cueOpening() {
@@ -1028,18 +1066,26 @@ addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') hold(fa
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3()
 const t0 = performance.now()
 function tick(now) {
-  requestAnimationFrame(tick)
-  const t = (now - t0) / 1000
-  shown = instant ? loaded : shown + (loaded - shown) * 0.06
-  const pct = Math.min(100, Math.round(shown * 100))
-  $('pct').textContent = String(pct)
-  loaderEl.style.setProperty('--p', pct)
-  if (!laidOut) return
+  frame = requestAnimationFrame(tick)
+  const t = Math.max(0, now - t0) / 1000
+  if (readyAt < 0) {
+    // Elapsed time keeps the reveal independent of monitor refresh rate.
+    shown = instant || reduce ? loaded : Math.min(loaded, shown + (t - lastT) * 1.8)
+    lastT = t
+    const pct = Math.floor(shown * 100)
+    if (pct !== lastPct) {
+      $('pct').textContent = String(pct)
+      loaderEl.style.setProperty('--p', pct)
+      lastPct = pct
+    }
+  }
+  if (shown < 1) return
   // Loaded: the loader lifts on the blueprint, and the threshold waits for a hold.
-  if (readyAt < 0 && shown > 0.995 && (t > 1.4 || instant)) {
+  if (readyAt < 0) {
     readyAt = t
     loaderEl.classList.add('done')
     enterEl.classList.add('on')
+    dispatchEvent(new Event('novel:landing-ready'))
   }
   if (readyAt >= 0 && opened < 0) {
     const auto = t - readyAt > 7 // nobody need hold: it goes in on its own
@@ -1103,10 +1149,35 @@ function tick(now) {
 
   composer.render()
 }
-requestAnimationFrame(tick)
+frame = requestAnimationFrame(tick)
 
-// Settles once the world is in and laid out; Landing.jsx falls back to the plain title if it fails.
-export const done = ready.then(layout).then(() => {
-  laidOut = true
+// Link the actual scene programs while textures are uploading. The first pass
+// renders to the linear composer buffer, so compile against that same target.
+async function prepareScene() {
+  await ready.finally(() => draco.dispose())
+  await layout()
+  renderer.setRenderTarget(composer.readBuffer)
+  const linked = compilePrograms(renderer, scene, camera)
+  const effects = compilePasses(renderer, camera, [
+    bloom.materialHighPassFilter, ...bloom.separableBlurMaterials,
+    bloom.compositeMaterial, bloom.blendMaterial, grade.material,
+  ])
+  renderer.setRenderTarget(null)
+  await Promise.all([linked, effects])
+  loaded = 0.9
+}
+
+// Keep the first draw inside the startup promise. If it fails the plain title
+// can still replace the loader. A slow download may span a device rotation.
+export const done = Promise.all([prepareScene(), uploaded]).then(async () => {
+  loaded = 0.96
+  await nextFrame()
+  const size = renderer.getSize(new THREE.Vector2())
+  if (size.x !== innerWidth || size.y !== innerHeight) await layout()
+  composer.render()
+  loaded = 1
   addEventListener('resize', layout)
+}).catch(error => {
+  cancelAnimationFrame(frame)
+  throw error
 })

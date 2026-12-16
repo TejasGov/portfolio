@@ -101,6 +101,95 @@ function stripes(a, b, n = 8) {
   return t
 }
 
+// A narrow strip of radiance along the facades. Project the reflected view ray into
+// it, broken up by the surface normal. No mirror camera or second scene render.
+function streetLights(hotels, clubX) {
+  const data = new Uint8Array(512 * 4)
+  const color = new THREE.Color()
+  for (const h of [...hotels, { x: clubX, w: CLUB_W, color: '#fc4594' }]) {
+    color.set(h.color)
+    for (let j = 0; j < 512; j++) {
+      const d = Math.abs(j * 0.32 - 24 - h.x)
+      if (d > h.w / 2) continue
+      const k = 0.28 + 0.72 * Math.exp(-d * d * 0.6)
+      data[j * 4] = 255 * color.r * k
+      data[j * 4 + 1] = 255 * color.g * k
+      data[j * 4 + 2] = 255 * color.b * k
+      data[j * 4 + 3] = 255
+    }
+  }
+  const lights = new THREE.DataTexture(data, 512, 1)
+  lights.minFilter = lights.magFilter = THREE.LinearFilter
+  lights.needsUpdate = true
+  return lights
+}
+
+function wetStreet(mat, lights) {
+  // Register the strip with the world's normal texture upload/release traversal.
+  mat.streetLights = lights
+  const wave = mat.onBeforeCompile
+  mat.onBeforeCompile = sh => {
+    wave(sh)
+    sh.uniforms.uStrip = { value: lights }
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uStrip;')
+      .replace('#include <opaque_fragment>', `
+        vec3 V = cameraPosition - vWaveP;
+        vec3 N = inverseTransformDirection(normal, viewMatrix);
+        float reach = (vWaveP.z + 7.3) / max(V.z, 0.25);
+        vec2 hit = vec2(vWaveP.x - V.x * reach, V.y * reach) + N.xz * 2.3;
+        vec3 light = texture2D(uStrip, vec2((hit.x + 24.0) / 163.84, 0.5)).rgb;
+        float band = exp(-abs(hit.y - 3.3) * 1.85);
+        float wet = clamp(1.1 - roughnessFactor * 1.25, 0.0, 1.0);
+        float fresnel = pow(1.0 - clamp(normalize(V).y, 0.0, 1.0), 2.0);
+        float road = 1.0 - smoothstep(-2.0, -1.6, vWaveP.z);
+        outgoingLight += light * (0.23 + 1.55 * band) * wet * (0.2 + fresnel)
+                         * (0.42 + road * 0.58) * (1.0 - smoothstep(9.0, 18.0, hit.y));
+        outgoingLight += vec3(0.38, 0.14, 0.07) * fresnel * wet;
+        #include <opaque_fragment>`)
+  }
+
+}
+
+// Slatted seating, stamped lamp bases and beds of fan-shaped tropical leaves.
+// Each repeated part uses one instance buffer all the way down the walk.
+function promenade(scene, std) {
+  const slats = [], fronds = []
+  const timber = '#d89359', iron = '#2c4148'
+  for (let i = 0; i < 12; i++) {
+    const x = -11 + i * 9.5
+    for (let j = 0; j < 5; j++) slats.push([x, 0.52, 2.12 + j * 0.115, 2.1, 0.065, 0.1, timber])
+    for (let j = 0; j < 3; j++) slats.push([x, 0.69 + j * 0.14, 2.64 + j * 0.025, 2.1, 0.117, 0.06, timber])
+    for (const s of [-0.77, 0.77]) {
+      slats.push([x + s, 0.29, 2.18, 0.075, 0.46, 0.075, iron], [x + s, 0.55, 2.64, 0.08, 0.98, 0.08, iron])
+      slats.push([x + s, 0.46, 2.36, 0.085, 0.08, 0.64, iron])
+    }
+    for (let j = 0; j < 6; j++) {
+      const px = x + 2 + j * 1.19, pz = 3.6 + 0.71 * Math.sin(j * 3 + i)
+      for (let k = 0; k < 9; k++) {
+        const a = k * 2.4 + px, h = 0.38 + 0.48 * Math.abs(Math.sin(px * 4 + k))
+        fronds.push([px, 0.06, pz, 0.22, h, 0.105, ['#43864a', '#79a538', '#2a6850'][k % 3], a, 0.34 + k * 0.11])
+      }
+    }
+  }
+  const batch = (geo, list) => {
+    const mesh = new THREE.InstancedMesh(geo, std({ roughness: 0.74 }), list.length)
+    const dummy = new THREE.Object3D(), color = new THREE.Color()
+    list.forEach(([x, y, z, w, h, d, c, ry = 0, rx = 0], i) => {
+      dummy.position.set(x, y, z)
+      dummy.scale.set(w, h, d)
+      dummy.rotation.set(rx, ry, 0, 'YXZ')
+      dummy.updateMatrix()
+      mesh.setMatrixAt(i, dummy.matrix)
+      mesh.setColorAt(i, color.set(c))
+    })
+    mesh.castShadow = mesh.receiveShadow = true
+    scene.add(mesh)
+  }
+  batch(new THREE.BoxGeometry(), slats)
+  batch(new THREE.OctahedronGeometry(0.5).translate(0, 0.5, 0), fronds)
+}
+
 export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } = {}) {
   // Built in steps of a few milliseconds between frames (arcade.js awaits it), so it never holds one long.
   let t0 = performance.now()
@@ -128,9 +217,7 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
   const std = opts => wrap(new THREE.MeshStandardMaterial(opts))
   const glow = (color, k = 4) => wrap(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), toneMapped: true }))
 
-  const signs = []
   const neonLights = []
-  const updates = []
   const add = (o, parent = scene) => {
     o.traverse?.(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true } })
     parent.add(o)
@@ -148,9 +235,10 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
     return m
   }
   strip(-8.6, -6.2, std({ ...pbrSet('pavement', [L / 3, 1]), color: '#efe2dc' }), 0.12)
-  const road = std({ ...pbrSet('asphalt', [L / 4, 1.2]), color: '#5c5868', roughness: 0.55 }) // damp at dusk
+  const road = std({ ...pbrSet('asphalt', [L / 4, 1.2]), color: '#a29abb', roughness: 0.46 })
   strip(-6.2, -1.8, road)
-  strip(-1.8, 1.8, std({ ...pbrSet('pavement', [L / 2.5, 1.4]), color: '#f6d9cf' }), 0.1)
+  const walk = std({ ...pbrSet('pavement', [L / 2.5, 1.4]), color: '#fbe7df', roughness: 0.73 })
+  strip(-1.8, 1.8, walk, 0.1)
   // Each lower strip tucks under its higher neighbour, so no crack opens at the step between them.
   strip(1.5, 6.5, std({ map: tex('grass_col.webp', true, [L / 2.5, 2]), normalMap: tex('grass_nor.webp', false, [L / 2.5, 2]), color: '#a2cf74', roughness: 0.95 }), 0.05) // CC0 Poly Haven blade detail, tinted
   strip(6.2, 26, std({ ...pbrSet('sand', [L / 4, 5]), color: '#f6dcae' }), 0.02)
@@ -193,7 +281,7 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
     g.add(base)
     // Window rows with eyebrow ledges; some rooms are lit at dusk.
     const n = Math.max(3, Math.floor((w - 2.4) / 2.2))
-    const glass = std({ color: '#2b3d4f', roughness: 0.08, metalness: 0.6 })
+    const glass = std({ color: '#47618a', roughness: 0.15, metalness: 0.5, emissive: '#344061', emissiveIntensity: 0.5 })
     const lit = std({ color: '#2b2a30', roughness: 0.2, metalness: 0.2, emissive: '#ffcf8a', emissiveIntensity: 0.9 })
     const finW = Math.max(1.6, w * 0.16)
     for (let f = 1; f < floors; f++) {
@@ -206,26 +294,45 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
         if (Math.abs(wx) < finW / 2 + 0.5) continue // the fin runs up the middle
         const frame = new THREE.Mesh(box(1.5, 1.7, 0.1, 1), trim)
         frame.position.set(wx, y, 0.03)
-        const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.45), (k * 7 + f * 3 + i) % 5 === 0 ? lit : glass)
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.45), (k * 7 + f * 3 + i) % 5 < 2 ? lit : glass)
         pane.position.set(wx, y, 0.085)
-        g.add(frame, pane)
+        const bar = new THREE.Mesh(box(0.045, 1.46, 0.045), trim)
+        bar.position.set(wx, y, 0.105)
+        g.add(frame, pane, bar)
       }
     }
     // Ground floor: glass shopfront under a striped café awning, with a couple of porthole windows.
     // The shopfront: dark glass with a warm room behind it, split by slim mullions.
     const shopW = w * 0.62
     const shop = new THREE.Mesh(new THREE.PlaneGeometry(shopW, 2.1), std({ color: '#1d1b22', roughness: 0.12, metalness: 0.4, emissive: '#ff9f5a', emissiveIntensity: 0.28 }))
-    shop.position.set(0, 1.9, 0.02)
+    shop.position.set(0, 1.88, 0.17)
     g.add(shop)
     for (let k = 0; k <= 4; k++) {
       const mull = new THREE.Mesh(box(0.08, 2.1, 0.08, 1), trim)
-      mull.position.set(-shopW / 2 + (k * shopW) / 4, 1.9, 0.06)
+      mull.position.set(-shopW / 2 + (k * shopW) / 4, 1.9, 0.21)
       g.add(mull)
     }
     const awn = new THREE.Mesh(box(w * 0.7, 0.08, 1.8, 1), std({ map: stripes(P.accent, '#ffffff', Math.round(w)), roughness: 0.8 }))
     awn.position.set(0, 3.15, 0.95)
     awn.rotation.x = 0.18
     g.add(awn)
+    const lip = new THREE.Mesh(box(w * 0.7, 0.24, 0.06, 1), awn.material)
+    lip.position.set(0, 2.9, 1.82)
+    g.add(lip)
+    for (const s of [-1, 1]) {
+      // A projecting glazed lobby, brass doors and a pair of warm pendant lights.
+      const entry = new THREE.Mesh(box(0.79, 2.6, 0.16), glass)
+      entry.position.set(s * 0.43, 1.41, 1.07)
+      const handle = new THREE.Mesh(box(0.04, 0.54, 0.07), lit)
+      handle.position.set(s * 0.13, 1.32, 1.18)
+      const pendant = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 6), lit)
+      pendant.position.set(s * w * 0.21, 2.64, 1.24)
+      const cable = new THREE.Mesh(box(0.03, 0.38, 0.03), glass)
+      cable.position.set(s * w * 0.21, 2.9, 1.24)
+      const sill = new THREE.Mesh(box(0.06, 2.63, 0.2), trim)
+      sill.position.set(s * 0.85, 1.42, 1.07)
+      g.add(entry, handle, pendant, cable, sill)
+    }
     for (const s of [-1, 1]) {
       const port = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 28).rotateX(Math.PI / 2), trim)
       port.position.set(s * (w / 2 - 1.4), 1.9, 0.06)
@@ -248,13 +355,20 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
       step.position.set(0, H + sh / 2, -1.1)
       g.add(step)
     }
+    const trimLight = glow(P.neon, 4.5)
     const tube = (len, y, z = 0.12) => {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.07), glow(P.neon, 5))
+      const t = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.07), trimLight)
       t.position.set(0, y, z)
       g.add(t)
     }
     tube(w, H - 0.25)
     tube(w * 0.7, 3.32, 1.0)
+    for (let f = 1; f < floors; f++) tube(w + 0.25, f * FLOOR + 2.1, 0.72)
+    for (const s of [-1, 1]) {
+      const rail = new THREE.Mesh(box(0.06, finH - 3.4, 0.065), trimLight)
+      rail.position.set(s * (finW / 2 - 0.1), (finH + 3.3) / 2, 1.03)
+      g.add(rail)
+    }
     // Rounded corner towers on the larger hotels, with banded windows.
     if (w >= 12) {
       for (const s of [-1, 1]) {
@@ -275,14 +389,12 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
     const script = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.5, w * 0.125), wrap(new THREE.MeshBasicMaterial({ map: neonTexture(name, P.neon), transparent: true, depthWrite: false, color: new THREE.Color(2.4, 2.4, 2.4) })))
     script.position.set(0, 3.9, 1.6)
     g.add(script)
-    signs.push(vsign, script)
     mergeByMaterial(g)
     add(g)
     // Neon spill onto the facade and the street.
-    neonLights.push({ x, color: P.neon, y: finH * 0.6 })
+    neonLights.push({ x, w, color: P.neon, y: finH * 0.6 })
     return g
   }
-  const hotels = []
   let hx = -18, clubX = 0
   for (let i = 0; i < 9; i++) {
     if (i === 4) {
@@ -293,7 +405,7 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
     const w = [12, 10, 14, 11, 12, 13, 10, 12, 11][i % 9]
     await step()
     hotel(hx + w / 2, i)
-    hotels.push({ x: hx + w / 2, w, floors: [3, 4, 3, 5, 3, 4, 3, 4, 3][i % 9] })
+
     hx += w + 1.2
   }
 
@@ -315,17 +427,19 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     return t
   })()
+  const skyline = new THREE.Group()
+  const skylineMat = wrap(new THREE.MeshBasicMaterial({ map: winTex, fog: true, color: new THREE.Color(1.3, 1.3, 1.3) }))
+  const red = glow('#ff3030', 6)
   for (let k = 0; k < 16; k++) {
     const h = 28 + ((k * 37) % 60), w = 9 + ((k * 13) % 9)
-    const tx = winTex.clone()
-    tx.needsUpdate = true
-    tx.repeat.set(w / 8, h / 16)
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), wrap(new THREE.MeshBasicMaterial({ map: tx, fog: true, color: new THREE.Color(1.3, 1.3, 1.3) })))
-    tower.position.set(175 + k * 7 + ((k * 29) % 11), h / 2 - 2, -70 + ((k * 23) % 60))
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), glow('#ff3030', 6))
-    beacon.position.set(tower.position.x, h - 1.4, tower.position.z)
-    scene.add(tower, beacon)
+    const tower = new THREE.Mesh(box(w, h * 0.65, w, 14), skylineMat)
+    tower.position.set(141 + k * 5, h * 0.325 - 2, -88 + ((k * 23) % 69))
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 4), red)
+    beacon.position.set(tower.position.x, h * 0.65 - 1.5, tower.position.z)
+    skyline.add(tower, beacon)
   }
+  mergeByMaterial(skyline)
+  scene.add(skyline)
   // A handful of real lights for the neon (the rest is bloom): the nearest few to where you walk.
   const pool = Array.from({ length: mobile ? 2 : 4 }, () => {
     const l = new THREE.PointLight('#ffffff', 0, 14, 1.6)
@@ -345,10 +459,14 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
     globe.position.set(x, 4.35, -1.55)
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.25, 16), lampMat)
     cap.position.set(x, 4.66, -1.55)
-    lamps.add(pole, globe, cap)
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 0.62, 10), lampMat)
+    foot.position.set(x, 0.4, -1.55)
+    lamps.add(pole, globe, cap, foot)
   }
   mergeByMaterial(lamps) // one draw for every post, one for every globe
   add(lamps)
+  promenade(scene, std)
+  await step()
   // Lifeguard huts on the sand, in the beach's own pastel stripes.
   for (const [x, c] of [[4, '#ff9fc4'], [30, '#8fe3d0'], [52, '#ffd27f']]) {
     const hut = new THREE.Group()
@@ -368,24 +486,9 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
     hut.rotation.y = -0.3
     add(hut)
   }
-  // Neon on the wet road: long soft streaks under each fin.
-  const streak = (() => {
-    const c = document.createElement('canvas')
-    c.width = 32
-    c.height = 256
-    const g = c.getContext('2d')
-    const gr = g.createLinearGradient(0, 0, 0, 256)
-    gr.addColorStop(0, 'rgba(255,255,255,0.9)')
-    gr.addColorStop(1, 'rgba(255,255,255,0)')
-    g.fillStyle = gr
-    g.fillRect(0, 0, 32, 256)
-    return new THREE.CanvasTexture(c)
-  })()
-  for (const n of neonLights) {
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 4.2).rotateX(-Math.PI / 2), wrap(new THREE.MeshBasicMaterial({ map: streak, color: new THREE.Color(n.color).multiplyScalar(0.55), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })))
-    s.position.set(n.x, 0.02, -4.5)
-    scene.add(s)
-  }
+  const stripLight = streetLights(neonLights, clubX)
+  wetStreet(road, stripLight)
+  wetStreet(walk, stripLight)
 
   // The two lamps nearest the walker cast real, warm pools of light on the promenade.
   const lampPool = Array.from({ length: mobile ? 1 : 2 }, () => {
@@ -394,26 +497,50 @@ export async function buildOceanDrive(scene, { wrap = m => m, mobile = false } =
     return l
   })
 
-  function update(t, walkerX) {
+  const near = [...neonLights]
+  let lastX = Infinity
+  function update(t, walkerX, strength) {
+    if (strength === 0 && lastX === Infinity) return
     const lamp0 = Math.round((walkerX + 20) / 8) * 8 - 20
     lampPool.forEach((l, k) => {
       const lx = lamp0 + (k ? (walkerX > lamp0 ? 8 : -8) : 0)
       l.position.set(lx, 4.1, -1.3)
-      l.intensity = 22
+      l.intensity = 22 * strength
     })
     // Move the real neon lights to the hotels nearest the walker.
-    const near = [...neonLights].sort((a, b) => Math.abs(a.x - walkerX) - Math.abs(b.x - walkerX)).slice(0, pool.length)
+    if (Math.abs(lastX - walkerX) > 0.2) {
+      near.sort((a, b) => Math.abs(a.x - walkerX) - Math.abs(b.x - walkerX))
+      lastX = walkerX
+    }
+    if (!strength) lastX = Infinity
     pool.forEach((l, k) => {
       const n = near[k]
       if (!n) return
       l.color.set(n.color)
-      l.intensity = 30 * (0.92 + 0.08 * Math.sin(t * 13 + k * 2)) // a slight neon buzz
+      l.intensity = 30 * strength * (0.92 + 0.08 * Math.sin(t * 13 + k * 2)) // a slight neon buzz
       l.position.set(n.x, Math.min(n.y, 9), -6.6)
     })
-    updates.forEach(f => f(t))
   }
 
-  return { signs, hotels, clubX, update }
+  return { clubX, update }
+}
+
+// Beyond the club, the palms are always distant silhouettes. A tapered trunk
+// and a dozen folded, drooping fronds take the place of the detailed GLB.
+export function horizonPalm() {
+  const parts = [new THREE.CylinderGeometry(0.012, 0.022, 0.82, 7).translate(0, 0.41, 0)]
+  for (let j = 0; j < 13; j++) {
+    const leaf = new THREE.PlaneGeometry(1, 1, 2, 6)
+    const p = leaf.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getY(i) + 0.5, v = p.getX(i)
+      const lift = 0.82 + Math.sin(u * 2.6) * (0.11 + (j % 3) * 0.032)
+      p.setXYZ(i, v * Math.sin(Math.PI * u) * 0.14, lift - 0.039 * Math.abs(v) - u * u * (0.16 + 0.09 * (j % 3)), u * (0.43 - 0.06 * (j % 3)))
+    }
+    leaf.computeVertexNormals()
+    parts.push(leaf.rotateY(j * 2.4))
+  }
+  return mergeGeometries(parts)
 }
 
 /** A dusk sky (deep blue overhead, violet, a peach-orange horizon, a low sun and lit clouds); `uDay` turns it to clear day. */
@@ -422,7 +549,7 @@ export function duskSky(U) {
     new THREE.SphereGeometry(300, 48, 24),
     new THREE.ShaderMaterial({
       uniforms: { uDay: U.uDay },
-      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = (projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0)).xyww; }',
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }',
       fragmentShader: /* glsl */ `
         uniform float uDay; varying vec3 vDir;
         float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -432,27 +559,26 @@ export function duskSky(U) {
         void main() {
           vec3 d = normalize(vDir);
           float h = d.y;
-          vec3 sunDir = normalize(vec3(1.0, 0.035, -0.55));
+          vec3 sunDir = normalize(vec3(1.0, 0.092, 0.007));
           float sd = max(dot(d, sunDir), 0.0);
           vec3 dusk = mix(vec3(1.0, 0.62, 0.38), vec3(0.96, 0.42, 0.52), smoothstep(-0.02, 0.1, h));
           dusk = mix(dusk, vec3(0.44, 0.27, 0.62), smoothstep(0.08, 0.3, h));
           dusk = mix(dusk, vec3(0.09, 0.11, 0.3), smoothstep(0.3, 0.8, h));
-          dusk += vec3(1.0, 0.65, 0.35) * pow(sd, 8.0) * 0.6 + vec3(1.0, 0.9, 0.7) * smoothstep(0.9985, 0.9993, sd) * 3.0;
+          dusk += vec3(1.0, 0.65, 0.35) * pow(sd, 8.0) * 0.6 + vec3(1.0, 0.9, 0.7) * smoothstep(0.9988, 0.99905, sd) * 4.2 + vec3(1.0, 0.32, 0.09) * pow(sd, 98.0) * 0.75;
           // Clouds: streaks of lit cirrus in the low sky, pink on the sun side.
           vec2 cp = d.xz / max(h + 0.12, 0.05) * 1.4;
           float cl = smoothstep(0.52, 0.8, fbm(cp * vec2(0.6, 1.8) + 3.0)) * smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.45, 0.7, h));
           vec3 cloudCol = mix(vec3(0.55, 0.3, 0.55), vec3(1.0, 0.62, 0.55), pow(sd, 2.0));
           dusk = mix(dusk, cloudCol, cl * 0.8);
-          vec3 day = mix(vec3(0.74, 0.87, 1.0), vec3(0.27, 0.53, 0.96), smoothstep(0.0, 0.35, h));
+          vec3 day = mix(vec3(0.74, 0.87, 1.0), vec3(0.12, 0.39, 0.96), smoothstep(0.0, 0.35, h));
           // The block world's sun: a flat square of light low ahead, with a soft halo.
-          vec3 sunD = normalize(vec3(1.0, 0.2, 0.05));
+          vec3 sunD = normalize(vec3(1.0, 0.158, -0.006));
           vec3 sX = normalize(cross(sunD, vec3(0.0, 1.0, 0.0))), sY = cross(sX, sunD);
           float toSun = dot(d, sunD);
           vec2 sp = vec2(dot(d, sX), dot(d, sY)) / max(toSun, 1e-3);
           day += vec3(1.0, 0.95, 0.75) * pow(max(toSun, 0.0), 20.0) * 0.4;
           day = mix(day, vec3(1.6, 1.55, 1.35), step(max(abs(sp.x), abs(sp.y)), 0.05) * step(0.0, toSun));
-          day = mix(day, vec3(1.0), smoothstep(0.55, 0.78, fbm(cp * 0.8 + 9.0)) * smoothstep(0.03, 0.2, h) * 0.85);
-          gl_FragColor = vec4(mix(dusk, day, uDay), 1.0);
+                    gl_FragColor = vec4(mix(dusk, day, uDay), 1.0);
         }`,
       side: THREE.BackSide,
       depthWrite: false,

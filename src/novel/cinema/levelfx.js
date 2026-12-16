@@ -3,7 +3,8 @@ import { Pass } from 'postprocessing'
 
 /*
  * The covering transitions between Chapter Four's worlds (levels.js) and Chapter Five's (movies.js): one full-screen pass, enabled
- * only while a transition is on screen. Each is driven by a phase 0..1; across the plateau around 0.5
+ * only while a transition is on screen. Four's cover the frame; Five's are part of the film and cover the
+ * picture on the cinema's screen (world.js runs a second pass of this in the picture's own post, at its size). Each is driven by a phase 0..1; across the plateau around 0.5
  * the frame is fully covered, and the world behind it is swapped there.
  *   CLOUD  three decks of cumulus roll in from the edges of the frame, lit from the upper left, close
  *          into the white of being inside one, and part from the middle as you come down through them.

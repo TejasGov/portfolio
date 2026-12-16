@@ -1,5 +1,4 @@
-/* The landing (Landing.jsx): everything scoped under #landing. Its palette is the poster's: projected white, one
-   amber, one cool cyan. */
+/* The landing (Landing.jsx): everything scoped under #landing. Its palette: a warm white, one amber, one cool cyan. */
 #landing {
   --ld-screen: #f4efe6;
   --ld-dim: #b4ac9d;
@@ -14,12 +13,11 @@
 #landing .ld-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
 #landing canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-/* The nav: the poster's actions, with it for as long as it is on screen. */
+/* The nav: the landing's actions, with it for as long as it is on screen. */
 #landing .ld-nav { position: absolute; z-index: 3; top: var(--ld-edge); left: var(--ld-edge); right: var(--ld-edge); display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-#landing .ld-now { display: flex; align-items: center; gap: 10px; color: var(--ld-amber); white-space: nowrap; }
-#landing .ld-lamp { width: 6px; height: 6px; border-radius: 50%; background: var(--ld-amber); box-shadow: 0 0 10px var(--ld-amber); }
+#landing .ld-now { color: var(--ld-amber); white-space: nowrap; }
 #landing .ld-links { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
-#landing .ld-links :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-decoration: none; background: none; border: 0; cursor: pointer; }
+#landing .ld-links :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; white-space: nowrap; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-decoration: none; background: none; border: 0; cursor: pointer; }
 #landing .ld-links :is(a, button):hover, #landing .ld-links :is(a, button):focus-visible { color: var(--ld-amber); }
 #landing .ld-links :is(a, button):focus-visible { outline: 2px solid var(--ld-amber); outline-offset: -2px; }
 #landing .ld-links button[aria-pressed='true'] { color: var(--ld-amber); }
@@ -31,8 +29,8 @@
 #landing .ld-foot { position: absolute; left: var(--ld-edge); right: var(--ld-edge); bottom: var(--ld-edge); display: flex; justify-content: space-between; color: var(--ld-dim); }
 
 /* The threshold's hold-to-enter. */
-#landing .ld-enter { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 16px; padding: 12px; background: none; border: 0; color: #dcd5c7; opacity: 0; pointer-events: none; transition: opacity 0.9s; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; touch-action: none; }
-#landing .ld-enter.on { opacity: 1; pointer-events: auto; }
+#landing .ld-enter { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 16px; padding: 12px; background: none; border: 0; color: #dcd5c7; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.9s, visibility 0s 0.9s; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; touch-action: none; }
+#landing .ld-enter.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.9s; } /* hidden once gone: out of the tab order */
 #landing .ld-enter:focus-visible { outline: 1px solid var(--ld-cool); outline-offset: 6px; }
 #landing .ld-enter svg { width: 60px; height: 60px; overflow: visible; }
 #landing .ld-enter circle { fill: none; stroke-width: 1; }
@@ -41,7 +39,7 @@
 #landing .ld-enter .dot { fill: var(--ld-cool); stroke: none; animation: ld-beat 2.4s ease-in-out infinite; transform-origin: center; }
 @keyframes ld-beat { 50% { transform: scale(1.6); opacity: 0.5; } }
 
-/* The end of the landing: to black, into the booth. */
+/* The end of the landing: to black, into the Prologue. */
 #landing .ld-veil { position: absolute; inset: 0; z-index: 3; background: #000; opacity: 0; pointer-events: none; } /* over the nav too: the book's header takes over */
 
 /* The loader. */
@@ -56,16 +54,32 @@
 #landing .ld-pct { position: absolute; left: var(--ld-edge); bottom: calc(var(--ld-edge) - 0.12em); font-family: var(--font-display); font-size: clamp(4.5rem, 12vw, 10rem); font-weight: 200; font-stretch: 112%; line-height: 1; font-variant-numeric: tabular-nums; }
 
 /* Without WebGL: the name and the actions over the dark, no hold. */
-#landing.is-plain { height: 100svh; }
+#landing.is-plain { height: 102svh; } /* a little over one screen: its progress still runs 0 to 1, which is what brings the book's header in (Book.jsx) */
 #landing .ld-plain-name { position: absolute; left: var(--ld-edge); right: var(--ld-edge); top: 50%; margin: 0; transform: translateY(-50%); font-family: var(--font-display); font-size: clamp(3rem, 9vw, 9rem); font-stretch: 125%; font-weight: 300; line-height: 0.9; text-transform: uppercase; }
 #landing .ld-plain-name b { font-weight: 800; }
 
 @media (max-width: 760px) {
   #landing { --ld-edge: 18px; }
-  #landing .ld-links { flex-wrap: nowrap; }
+  #landing .ld-now { display: none; } /* a phone: the room goes to Contents */
+  #landing .ld-links { flex-wrap: nowrap; margin-left: auto; }
   #landing .ld-links :is(a, button):not(.keep) { display: none; }
   #landing .ld-bill { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   #landing .ld-enter .dot { animation: none; }
+}
+
+/* The title screen opens along the stepped edge of its own light field. */
+#landing .ld-loader[hidden] { display: none; }
+#landing .ld-loader[data-aura] { background: transparent; transition: none; }
+#landing .ld-loader[data-aura].done { opacity: 1; visibility: visible; pointer-events: none; }
+#landing .ld-loader[data-aura] > :not(canvas) { transition: opacity 185ms ease; }
+#landing .ld-loader[data-aura].done > :not(canvas) { opacity: 0; }
+#landing .ld-loader[data-aura] .ld-label { color: white; text-shadow: 0 1px 9px #22103866; }
+#landing .ld-loader[data-aura] .ld-line { background: #ffffff40; }
+#landing .ld-loader[data-aura] .ld-line i { background: white; }
+#landing .ld-loader[data-aura] .ld-glyph path { stroke: white; }
+#landing .ld-loader[data-aura] .ld-pct { color: white; letter-spacing: -0.055em; }
+@media (prefers-reduced-motion: reduce) {
+  #landing .ld-loader { transition: none; }
 }

@@ -1,14 +1,14 @@
 import * as THREE from 'three'
+import { compilePasses, compilePrograms, loadTextureImage } from '../lib/webgl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import {
-  EffectComposer, RenderPass, EffectPass, BloomEffect, ChromaticAberrationEffect, NoiseEffect,
-  VignetteEffect, ToneMappingEffect, ToneMappingMode, BlendFunction, ScanlineEffect,
+  EffectComposer, RenderPass, Effect, EffectPass, BloomEffect, ChromaticAberrationEffect, NoiseEffect,
+  VignetteEffect, ToneMappingEffect, ToneMappingMode, BlendFunction, ScanlineEffect, ShaderPass,
 } from 'postprocessing'
 import { noiseVolume, beamFrame, VolumetricPass, makeDust, glowTexture } from './core'
-import { createFilm, FILM_ASPECT } from './film'
 import { createJourney } from './journey'
 import { createArcade } from './arcade'
 import { createVillage } from './village'
@@ -25,6 +25,7 @@ import { createKong } from './kong'
 import { createTrex } from './trex'
 import { GRADE as FOUR_GRADE, LAST, LEVELS, SEAMS } from './levels'
 import * as five from './movies'
+import { makeCurtains, PIC_ROOM, SCREENING_LIGHT, theaterSeating, TheaterFocusPass } from './theater'
 import { LevelFxPass } from './levelfx'
 import { SketchPass } from './sketch'
 
@@ -42,9 +43,10 @@ export const SCREEN = new THREE.Vector3(0, 4.15, 15.44)
 // uploaded while the reader pauses before them (prepare), so the seam only swaps the spot's map.
 export const CARDS = {
   leader: { key: 'five-leader', field: ['#aab4c4', '#ffffff'], size: 256 }, // Five's new reel: a blank white leader
-  end: { key: 'end', kicker: 'Thank you for watching', title: 'The End', glow: true, field: ['#04060b', '#19233a'], size: 1024 },
+  end: { key: 'end', kicker: 'Thanks for reading', title: 'Tejas Govind', glow: true, field: ['#04060b', '#19233a'], size: 1024 },
 }
-const SCREEN_W = 18, SCREEN_H = 7.5
+export const SCREEN_W = 18, SCREEN_H = 7.5
+const FILM_ASPECT = SCREEN_W / SCREEN_H
 /** Where the camera stands, on the screen's axis, when the screen exactly fills (covers) the frame. */
 export function insideDistance(fovDeg, aspect) {
   const t = Math.tan(THREE.MathUtils.degToRad(fovDeg / 2))
@@ -63,16 +65,17 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader
 
 function hallMaterial(show, house, gains, detail) {
   const m = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHouse: { value: 0 }, uExposure: { value: 1 }, uDetailK: { value: 0.9 }, uLog: { value: new THREE.Vector2(gains.show.a, Math.log1p(gains.show.rmax * gains.show.a)) } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHouse: { value: 0 }, uExposure: { value: 1 }, uDetailK: { value: 0.9 }, uPic: { value: [new THREE.Color(0, 0, 0), new THREE.Color(0, 0, 0), new THREE.Color(0, 0, 0)] }, uLog: { value: new THREE.Vector2(gains.show.a, Math.log1p(gains.show.rmax * gains.show.a)) } }]),
     vertexShader: /* glsl */ `
       #include <common>
       #include <fog_pars_vertex>
       attribute vec2 uv1; attribute vec2 uv2; // the bake's detail UVs and material id (scripts/cinema/bake.py)
-      varying vec2 vUv; varying vec2 vDet; varying float vMid;
+      varying vec2 vUv; varying vec2 vDet; varying float vMid; varying vec3 vWorld;
       void main() {
         vUv = uv;
         vDet = uv1;
         vMid = uv2.x;
+        vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -82,9 +85,27 @@ function hallMaterial(show, house, gains, detail) {
       #include <fog_pars_fragment>
       uniform sampler2D tShow; uniform sampler2D tHouse; uniform sampler2D tDetail;
       uniform float uHouse; uniform float uExposure; uniform vec2 uLog; uniform float uDetailK;
-      varying vec2 vUv; varying vec2 vDet; varying float vMid;
+      varying vec2 vUv; varying vec2 vDet; varying float vMid; varying vec3 vWorld;
+      ${SCREENING_LIGHT}
       // The bakes are log-encoded radiance (see the Blender bake script): r = (exp(c * L) - 1) / A.
       vec3 radiance(vec3 c) { return (exp(c * uLog.y) - 1.0) / uLog.x; }
+      // The picture on the screen as the room's light (Chapter Five): the screen's left, middle and right
+      // thirds as three soft sources in its plane, each with that third's average colour (uPic, black elsewhere).
+      // No shadows; the face's normal comes from the surface itself (the bake carries none).
+      vec3 pictureLight() {
+        if (uPic[0].r + uPic[1].r + uPic[2].r + uPic[0].g + uPic[1].g + uPic[2].g + uPic[0].b + uPic[1].b + uPic[2].b <= 0.0) return vec3(0.0);
+        vec3 n = cross(dFdx(vWorld), dFdy(vWorld));
+        n *= inversesqrt(max(dot(n, n), 1e-12));
+        vec3 sum = vec3(0.0);
+        for (int k = 0; k < 3; k++) {
+          vec3 l = vec3(6.0 - 6.0 * float(k), ${SCREEN.y.toFixed(2)}, ${SCREEN.z.toFixed(2)}) - vWorld; // +x is the picture's left
+          float d2 = dot(l, l);
+          l *= inversesqrt(d2);
+          // (a wide source: the light wraps a little past the horizon of each face; it leaves the screen's own wall dark)
+          sum += uPic[k] * max(dot(n, l) + 0.25, 0.0) / 1.25 * smoothstep(0.0, 0.25, l.z) / (d2 + 40.0);
+        }
+        return sum;
+      }
       void main() {
         vec3 a = radiance(texture2D(tShow, vUv).rgb);
         vec3 b = radiance(texture2D(tHouse, vUv).rgb);
@@ -93,7 +114,14 @@ function hallMaterial(show, house, gains, detail) {
         float id = floor(vMid);
         float c = id < 1.5 ? dt.r : id < 2.5 ? dt.g : id < 3.5 ? dt.b : dt.a;
         float detail = id < 0.5 ? 1.0 : 1.0 + (c - 0.5) * 2.0 * uDetailK;
-        gl_FragColor = vec4(mix(a, b, uHouse) * uExposure * detail, 1.0);
+        // The house bake stands in for each surface's own colour under the picture's light (red curtains stay red).
+        vec3 tone = b / (max(b.r, max(b.g, b.b)) + 1e-4);
+        vec3 lit = mix(a, b, uHouse) * uExposure * detail + pictureLight() * mix(vec3(1.0), tone, 0.6) * mix(1.0, detail, 0.35);
+        if (uScreening > 0.0) lit = mix(lit, auditorium(lit, id, detail), uScreening);
+        if (id == 1.0 && uAfterglow.y > 0.0) {
+          lit += reflectionAt(vWorld.xz) * (0.4 + 0.42 * detail);
+        }
+        gl_FragColor = vec4(lit, 1.0);
         #include <fog_fragment>
       }`,
     fog: true,
@@ -101,6 +129,9 @@ function hallMaterial(show, house, gains, detail) {
   m.uniforms.tShow = { value: show }
   m.uniforms.tHouse = { value: house }
   m.uniforms.tDetail = { value: detail }
+  m.uniforms.uScreening = { value: 0 }
+  m.uniforms.uAfterglow = { value: new THREE.Vector2() }
+  m.uniforms.uDraw = { value: 0 }
   return m
 }
 
@@ -135,61 +166,30 @@ function normalize(root, size, yaw = 0) {
   return out
 }
 
-export async function createCinema(canvas, { mobile = false, onProgress } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' })
-  const dpr = Math.min(devicePixelRatio, mobile ? 1.5 : 1.75)
-  renderer.setPixelRatio(dpr)
-  renderer.outputColorSpace = THREE.SRGBColorSpace
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  renderer.debug.checkShaderErrors = import.meta.env.DEV // the check reads each program's log synchronously on its first use
-  RectAreaLightUniformsLib.init()
-  // renderer.compileAsync, but a material disposed while its program links (a shared traveller material a
-  // world swaps out as it builds) is dropped from the wait: three's own poll throws on it and its promise
-  // never settles, which left prepare() compiling forever and every later world held under its cover.
-  // And it gives up waiting after 3 s: on a page reloaded part-way down, a program's parallel-compile status
-  // was seen never to report done (the hall's own compile, so the cinema never started); the draw then links it.
-  const compileAsync = (root, cam) => {
-    const mats = renderer.compile(root, cam), t0 = performance.now()
-    return new Promise(res => {
-      const check = () => {
-        for (const m of mats) { const prog = renderer.properties.get(m).currentProgram; if (!prog || prog.isReady()) mats.delete(m) }
-        if (mats.size && performance.now() - t0 < 3000) setTimeout(check, 10)
-        else res(root)
-      }
-      check()
-    })
-  }
-
-  const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#010205')
-  scene.fog = new THREE.FogExp2('#03050b', 0.022)
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 120)
-  const noise = noiseVolume(64)
-  const tex = new THREE.TextureLoader()
-  // The bakes decode off the main thread into bitmaps (an <img> decodes inside its upload: ~200 ms for each
-  // bake, in the landing's first frame).
-  const bitmaps = new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) // unflipped, as glTF UVs want
-  const loadTex = url => bitmaps.loadAsync(url).then(bmp => {
-    const t = new THREE.Texture(bmp)
+// Fetch and decode the booth independently of renderer creation. The stage
+// owns this promise so an early jump can join a load already in progress.
+export function loadCinemaAssets() {
+  const loadTex = async (url, flip = false) => {
+    const image = await loadTextureImage(url, flip)
+    const t = new THREE.Texture(image)
     t.colorSpace = THREE.NoColorSpace
-    t.flipY = false
+    t.flipY = flip
     t.anisotropy = 4
     t.needsUpdate = true
     return t
-  })
+  }
   // Both get the 2048 px set: side by side with the 4096 px one (booth, hall, Two's seam, epilogue) no
   // difference shows in the dark hall, and it saves ~134 MB of GPU memory and ~200 ms of upload frames.
   const bake = '_2k'
 
   // ------------------------------------------------------------ the baked hall
-  const detailTex = tex.loadAsync('/cinema/hall_detail.webp').then(t => {
+  const detailTex = loadTex('/cinema/hall_detail.webp', true).then(t => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.colorSpace = THREE.NoColorSpace
     t.anisotropy = 8
     return t
   })
-  const [hallGltf, show, house, gains, seatGltf, projGltf, detail] = await Promise.all([
+  return Promise.all([
     loader.loadAsync('/cinema/hall.glb'),
     loadTex(`/cinema/hall_show${bake}.webp`),
     loadTex(`/cinema/hall_house${bake}.webp`),
@@ -200,6 +200,28 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     // The screen's cards, the films' sprites and the signs are drawn on canvases: have their faces in first.
     Promise.all(['16px "Archivo Variable"', '16px "Geist Mono Variable"'].map(f => document.fonts.load(f))).catch(() => {}),
   ])
+}
+
+export async function createCinema(canvas, { mobile = false, onProgress, assets = loadCinemaAssets() } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' })
+  // Cache this synchronous driver query before queuing the room's shaders.
+  renderer.capabilities.getMaxAnisotropy()
+  const dpr = Math.min(devicePixelRatio, mobile ? 1.5 : 1.75)
+  renderer.setPixelRatio(dpr)
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.debug.checkShaderErrors = import.meta.env.DEV // the check reads each program's log synchronously on its first use
+  RectAreaLightUniformsLib.init()
+  const compileAsync = (root, cam) => compilePrograms(renderer, root, cam)
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color('#010205')
+  scene.fog = new THREE.FogExp2('#03050b', 0.022)
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 120)
+  const noise = noiseVolume(64)
+  const [hallGltf, show, house, gains, seatGltf, projGltf, detail] = await assets
+  await new Promise(requestAnimationFrame)
   onProgress?.(0.6)
   const hallMat = hallMaterial(show, house, gains, detail)
   hallMat.uniforms.uExposure.value = 1
@@ -229,6 +251,7 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
       seats.setMatrixAt(n++, m4)
     }
   seats.frustumCulled = false
+  const frameSeats = theaterSeating(seats, hallMat.uniforms)
   scene.add(seats)
 
   // ------------------------------------------------------------ the star ceiling
@@ -277,7 +300,7 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
 
   // ------------------------------------------------------------ light
   // Screen bounce onto seats and objects, a dim fill, the booth bulb.
-  const screenLight = new THREE.RectAreaLight('#a9c6ff', 0.9, SCREEN_W, SCREEN_H)
+  const screenLight = new THREE.RectAreaLight('#a9c6ff', 0.9, SCREEN_W, SCREEN_H) // (its colour and level are set each frame: render)
   screenLight.position.copy(SCREEN)
   screenLight.lookAt(0, 3, 0)
   scene.add(screenLight)
@@ -308,16 +331,15 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
   screen.rotation.y = Math.PI
   screen.receiveShadow = true
   scene.add(screen)
-  // Chapter Two's film plays on this, a hair in front of the lit screen.
-  // Built on first use: its render target and 150k-point cloud cost nothing until Chapter Two needs them.
+  // Only the standalone film lab still uses the five original project scenes.
   let film = null
-  const getFilm = () => {
+  const getFilm = createFilm => {
     if (!film) {
       film = createFilm(renderer, { mobile, loader })
       filmScreen.material.map = film.rt.texture
       filmScreen.material.needsUpdate = true
       // Compile and first-draw the screen now (compile skips hidden meshes; the driver finishes a shader
-      // on its first draw), not on Two's first frame (~75 ms).
+      // on its first draw).
       const withScreen = fn => { filmScreen.visible = true; const out = offscreen(fn, composer.inputBuffer); filmScreen.visible = false; return out }
       withScreen(() => compileAsync(scene, camera)).then(() => withScreen(() => renderer.render(scene, camera))).catch(() => {})
     }
@@ -512,18 +534,30 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
         levelFx.render(renderer, composer.inputBuffer, scratch)
         renderer.setRenderTarget(prev)
       }
-      // Five's last world is drawn on the screen only at its own end: for a reader scrolling into it, it is
-      // warm for its scenes now, so its first scene isn't held under the cover while the screen draw below
-      // waits for a still moment (a still reader, or the booth, gets that draw at once and the ticket after it).
-      if (name === five.LAST && !still && w.built !== false) warm[name] = true
-      if (SCREENED.has(name)) {
-        // The game also leaves through the cinema's screen (and Five enters and leaves through it): make
-        // its screen target now and draw this world into it once, not mid-seam.
+      if (name === LAST) {
+        // The game leaves through the cinema's screen: make its screen target now and draw this world
+        // into it once, not mid-seam.
         await nextFrame()
         await whenStill()
         const prev = renderer.getRenderTarget()
         renderer.setRenderTarget(gameTarget())
         renderer.render(w.scene, w.camera)
+        renderer.setRenderTarget(prev)
+      }
+      // Five's worlds all play on the screen, through the picture's own post (below): with the first of
+      // them prepared, its buffers are made and its grade's program compiled and drawn once, on a still frame.
+      if (!picWarm && five.GRADE[name]) {
+        picWarm = true
+        await nextFrame()
+        await whenStill()
+        sizePicture(theaterWidth())
+        const prev = renderer.getRenderTarget()
+        await offscreen(() => compileAsync(picFx.scene, picFx.camera), pic.outputBuffer)
+        await compileAsync(focus.scene, focus.camera)
+        picRender.mainScene = w.scene
+        picRender.mainCamera = w.camera
+        picFx.enabled = true
+        pic.render()
         renderer.setRenderTarget(prev)
       }
       // Start fetching the dive's armour and fall a chapter ahead: they are its biggest files.
@@ -604,12 +638,11 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     return true
   }
   const DIVE_FILES = ['/cinema/dive/suit.glb', '/cinema/dive/fall.glb']
-  let fxWarm = false
+  let fxWarm = false, picWarm = false
   // The levels a covering transition leads into, and its kind; and what is drawn under a held cover.
   const INTO = Object.fromEntries([[SEAMS, LEVELS], [five.SEAMS, five.LEVELS]].flatMap(([S, L]) => S.map((s, k) => [L[k + 1].name, s.kind])))
-  // Every world's grade, Four's and Five's; and the worlds that are ever drawn on the cinema's screen.
+  // Every world's grade, Four's and Five's.
   const GRADE = { ...FOUR_GRADE, ...five.GRADE }
-  const SCREENED = new Set([LAST, five.FIRST, five.LAST])
   const nothing = new THREE.Scene()
   // Warm each film once it loads, in idle time and never alongside prepare(): its shaders for the screen's
   // target and for the composer's (used once the camera is inside), its textures, and one draw. Without
@@ -634,7 +667,13 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     else setTimeout(run, 500)
   }
   const filmScenes = new Set() // the films' scenes: they share the traveller's geometry and textures with the worlds (release)
-  const loadFilm = id => getFilm().load(id).then(s => (s && filmScenes.add(s.scene), warmFilm(id, s), s))
+  const loadFilm = async id => {
+    const { createFilm } = await import('./film')
+    const scene = await getFilm(createFilm).load(id)
+    if (scene) filmScenes.add(scene.scene)
+    warmFilm(id, scene)
+    return scene
+  }
   let gameRT = null
   // The screen's two big targets (Two's films, and the game or Five's worlds on the screen) never draw in
   // the same frame: only the one last drawn into holds GPU memory (~70 MB each with MSAA on a desktop);
@@ -655,6 +694,113 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
   filmScreen.rotation.y = Math.PI
   filmScreen.visible = false
   scene.add(filmScreen)
+
+  // ------------------------------------------------------------ the picture (Chapter Five)
+  const curtains = makeCurtains(detail, hallMat.uniforms.uDraw)
+  scene.add(curtains)
+  // Five's scenes are watched from a seat: each world is drawn at the screen's aspect into a post of its
+  // own (its grade: bloom, tone mapping, scanlines, vignette, grain; then the covering transitions), sized
+  // to what the screen measures on the display, and the result is shown on the screen in the hall. The
+  // hall's post then runs over the whole frame, so the picture is handed to it as what the hall's tone
+  // mapping (Neutral) turns back into the picture: the grade is the picture's alone, the hall keeps its own.
+  const picture = new THREE.Mesh(filmScreen.geometry, new THREE.ShaderMaterial({
+    uniforms: { tPic: { value: null }, uShow: { value: 1 }, uScreening: hallMat.uniforms.uScreening },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tPic; uniform float uShow, uScreening; varying vec2 vUv;
+      void main() {
+        // The picture's post leaves the colour the display should show (the site shows its post's output as it is),
+        // dimmed here by the fade. Then the inverse of three's NeutralToneMapping (its highlight shoulder, then its
+        // toe), so the hall's own tone mapping lands on this colour again. Whites stop at 0.97: past it the inverse runs away.
+        vec2 margin = min(vUv, 1.0 - vUv) / fwidth(vUv);
+        float edge = mix(1.0, smoothstep(0.0, 1.2, min(margin.x, margin.y)), uScreening);
+        vec3 c = clamp(texture2D(tPic, vUv).rgb, 0.0, 1.0) * (uShow * edge);
+        float peak = max(c.r, max(c.g, c.b));
+        if (peak > 0.76) c *= (0.52 + 0.0576 / (1.0 - min(peak, 0.97))) / peak;
+        float low = min(c.r, min(c.g, c.b));
+        c += (low < 0.04 ? 0.4 * sqrt(max(low, 0.0)) : low + 0.04) - low;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+    fog: false,
+  }))
+  picture.position.copy(filmScreen.position)
+  picture.rotation.y = Math.PI
+  picture.visible = false
+  scene.add(picture)
+  const pic = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: mobile ? 0 : 4 })
+  pic.autoRenderToScreen = false
+  pic.outputBuffer.samples = 0 // only the world's own draw (into the input buffer) needs the samples
+  const picRender = new RenderPass(nothing, camera)
+  const picBloom = new BloomEffect({ mipmapBlur: true, intensity: 1.0, luminanceThreshold: 0.7, luminanceSmoothing: 0.3, radius: 0.74 })
+  const picVignette = new VignetteEffect({ offset: 0.28, darkness: 0.5 })
+  const picGrain = new NoiseEffect({ blendFunction: BlendFunction.SOFT_LIGHT })
+  // Restore detail before Neutral compresses the toe. Scale all channels together
+  // to keep the hue, and leave true blacks, speculars and transition whites alone.
+  const fill = new THREE.Uniform(0)
+  const picFill = new Effect('ProjectionFill', /* glsl */ `
+    uniform float fill;
+    void mainImage(const in vec4 color, const in vec2 uv, out vec4 result) {
+      float peak = max(color.r, max(color.g, color.b));
+      float shadows = 1.0 - smoothstep(0.0, 0.55, peak);
+      result = vec4(color.rgb * (1.0 + fill * shadows * shadows), color.a);
+    }`, { blendFunction: BlendFunction.NORMAL, uniforms: new Map([['fill', fill]]) })
+  const picScan = new ScanlineEffect({ blendFunction: BlendFunction.OVERLAY, density: 1.1 })
+  picScan.blendMode.opacity.value = 0
+  const picFx = new LevelFxPass(noise)
+  const picFringe = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.0008, 0.0005), radialModulation: true, modulationOffset: 0.25 })
+  pic.addPass(picRender)
+  pic.addPass(new EffectPass(camera, picFringe, picBloom, picFill, new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }), picScan, picVignette, picGrain))
+  pic.addPass(picFx)
+  // Its size is set here alone (EffectComposer.setSize would resize the canvas): the screen's width on the
+  // display in device pixels, in steps so a browser's toolbar sliding away doesn't reallocate it.
+  const picSize = new THREE.Vector2()
+  const sizePicture = px => {
+    const w = Math.min(mobile ? 1152 : 2048, Math.max(256, Math.ceil(px / 64) * 64)), h = Math.round(w / FILM_ASPECT)
+    if (picSize.x === w) return
+    picSize.set(w, h)
+    pic.inputBuffer.setSize(w, h)
+    pic.outputBuffer.setSize(w, h)
+    for (const pass of pic.passes) pass.setSize(w, h)
+  }
+  /** The screen's width from Five's seat, in device pixels, for a frame of this size (timeline.js gives the share). */
+  let theaterShare = 0.84
+  const theaterWidth = () => theaterShare * renderer.getDrawingBufferSize(drawSize).x
+  // The picture's light on the room: its left, middle and right thirds averaged (a 32x16 copy of the frame,
+  // read back a frame or two late without stalling), eased, and given to the hall's surfaces (uPic), the
+  // seats (the screen's area light) and the beam's haze.
+  const avgRT = new THREE.WebGLRenderTarget(32, 16, { depthBuffer: false })
+  const avgPass = new ShaderPass(new THREE.ShaderMaterial({
+    uniforms: { tPic: { value: null } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tPic; varying vec2 vUv;
+      void main() {
+        vec3 c = vec3(0.0);
+        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) c += texture2D(tPic, vUv + (vec2(float(x), float(y)) - 1.5) / vec2(128.0, 64.0)).rgb;
+        gl_FragColor = vec4(c / 16.0, 1.0);
+      }`,
+    depthWrite: false,
+    depthTest: false,
+  }), 'tPic')
+  const avgBuf = new Uint8Array(32 * 16 * 4), picSeen = [0, 0, 0, 0, 0, 0, 0, 0, 0], picLight = hallMat.uniforms.uPic.value, picAll = new THREE.Color()
+  let reading = false, picFresh = false
+  const readPicture = buffer => {
+    if (reading) return
+    avgPass.render(renderer, buffer, avgRT)
+    reading = true
+    const pending = renderer.readRenderTargetPixelsAsync(avgRT, 0, 0, 32, 16, avgBuf)
+    // Three rebinds its pack buffer after the fence. Release the binding in the meantime
+    // so the next synchronous read (e.g. the scene timing lab) can write into a typed array.
+    const gl = renderer.getContext()
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+    pending.then(() => {
+      picSeen.fill(0)
+      // (display values: averaged as light, so a small bright thing counts for what it throws, then back)
+      for (let i = 0; i < avgBuf.length; i += 4) { const k = Math.min(2, Math.floor(((i >> 2) % 32) / 10.67)) * 3; for (let c = 0; c < 3; c++) picSeen[k + c] += (avgBuf[i + c] / 255) ** 2.2 }
+      for (let k = 0; k < 9; k++) picSeen[k] = (picSeen[k] / (k < 6 ? 176 : 160)) ** (1 / 2.2) // 11, 11 and 10 columns of 16 rows
+      picFresh = true
+    }).catch(() => {}).finally(() => { reading = false })
+  }
 
   // ------------------------------------------------------------ beam, dust, lens glow
   const beam = beamFrame(LENS, SCREEN, (SCREEN_W / 2) / (SCREEN.z - LENS.z), (SCREEN_H / 2) / (SCREEN.z - LENS.z), 0.09)
@@ -677,7 +823,8 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType })
   const renderPass = new RenderPass(scene, camera)
   composer.addPass(renderPass)
-  const vol = new VolumetricPass(camera, beam, noise, { scale: 0.5, steps: mobile ? 26 : 46 })
+  const volSteps = mobile ? 26 : 46
+  const vol = new VolumetricPass(camera, beam, noise, { scale: 0.5, steps: volSteps })
   vol.uniforms.uDensity.value = 0.6
   vol.uniforms.uMaxDist.value = 46
   composer.addPass(vol)
@@ -690,12 +837,18 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
   // Scanlines for a level's grade (levels.js GRADE.scan): at no opacity everywhere else.
   const scan = new ScanlineEffect({ blendFunction: BlendFunction.OVERLAY, density: 1.1 })
   scan.blendMode.opacity.value = 0
-  composer.addPass(new EffectPass(camera, new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.0008, 0.0005), radialModulation: true, modulationOffset: 0.25 }), bloom, toneMap, scan, vignette, grain))
+  const fringe = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.0008, 0.0005), radialModulation: true, modulationOffset: 0.25 })
+  const gradePass = new EffectPass(camera, fringe, bloom, toneMap, scan, vignette, grain)
+  composer.addPass(gradePass)
   // The covering transitions between Chapter Four's levels: off (and free) unless one is on screen.
   const levelFx = new LevelFxPass(noise)
   composer.addPass(levelFx)
+  const focus = new TheaterFocusPass(camera, hallMat.uniforms.uScreening)
+  focus.enabled = false
+  composer.addPass(focus)
   const sketch = new SketchPass(camera, noise)
   composer.addPass(sketch)
+  focus.renderToScreen = true // only one of these two final passes runs
   sketch.uniforms.uDpr.value = dpr
 
   // ------------------------------------------------------------ film frames on the screen
@@ -778,6 +931,11 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
   }
 
   // ------------------------------------------------------------ per-frame state
+  // The picture's light: how strongly it lights the hall's surfaces and the seats; the hall's post under a picture.
+  const PIC_SEATS = 0.4
+  const HALL_FILM = { vignette: 0.5, threshold: 1.3, bloom: 0.25, grain: 0.15, fringe: 0.25 }
+  const SCREEN_GLOW = new THREE.Color('#a9c6ff'), WHITE = new THREE.Color(1, 1, 1), beamTint = new THREE.Color()
+  const corner = new THREE.Vector3()
   const look = new THREE.Vector3()
   const drawSize = new THREE.Vector2()
   const gradeNow = {}
@@ -800,6 +958,9 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
   }
 
   /**
+   * state.game (a level of Four's or a world of Five's): { level, p, kind, phase, still }, and when it plays on
+   *   the cinema's screen { onScreen, show (0..1), back (Four's back-out) | theater (0..1) and share (Five: the
+   *   picture path) }; state.breathe: the seat's drift in metres.
    * state: { pos, target, fov, lamp (0..∞), pull, swirl, bloom, house (0..1), card: {key, ...},
    *          sketch: { r, origin, band, colourBehind } (the ink-drawing wave; omit for the plain world),
    *          project: { id, morph, fade, dissolve, spin } | null, flare }
@@ -807,8 +968,13 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
   function render(state) {
     if (!active) return
     const t = timer.update().getElapsed()
+    const screening = state.screening ?? 0
+    const hallTime = screening && state.game?.still ? 0 : t
     camera.position.copy(state.pos)
     look.copy(state.target)
+    // Five's seat breathes: a slow drift of a few centimetres, never under reduced motion.
+    const br = state.game?.still ? 0 : state.breathe ?? 0
+    if (br) camera.position.x += Math.sin(t * 0.21) * br, camera.position.y += Math.sin(t * 0.33 + 1.3) * br * 0.4, camera.position.z += Math.sin(t * 0.17 + 0.6) * br
     camera.lookAt(look)
     if (state.fov && camera.fov !== state.fov) {
       camera.fov = state.fov
@@ -817,11 +983,15 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     if (state.card) card(state.card.key, state.card)
 
     const lampK = state.lamp ?? 1
+    const curtain = state.curtain ?? 0
+    curtains.visible = curtain > 0
+    hallMat.uniforms.uDraw.value = curtain
+    curtains.material.uniforms.uLeader.value = lampK / 9
     // A shutter at 24 fps never gives perfectly even light.
     const flicker = 1 + 0.015 * Math.sin(Math.floor(t * 24) * 12.9898)
     // Like the end credits: the house lights come up while the film is still running.
     lamp.intensity = 1600 * lampK * (1 - 0.6 * (state.house ?? 0)) * flicker
-    vol.uniforms.uTime.value = t
+    vol.uniforms.uTime.value = hallTime
     vol.uniforms.uLamp.value = lampK * (1 - (state.house ?? 0) * 0.9)
     // Inside the beam you look along all of it at once: thin the haze there so it reads as light, not fog.
     const v = camera.position.clone().sub(beam.apexV)
@@ -831,11 +1001,16 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     vol.uniforms.uDensity.value = (state.density ?? 0.6) * (1 - 0.75 * inBeam)
     if (state.beamColor) vol.uniforms.uBeamColor.value.lerp(state.beamColor, 0.06)
     const du = dust.material.uniforms
-    du.uTime.value = t
+    du.uTime.value = hallTime
     du.uLamp.value = vol.uniforms.uLamp.value * (1 - 0.6 * inBeam) * (state.dust ?? 1)
     du.uPull.value = state.pull ?? 0
     du.uSwirl.value = state.swirl ?? 1
     du.uFocus.value = state.focus ?? 8
+    if (curtain > 0) {
+      // Light in the port while the curtains meet, even with the leader dimmed.
+      vol.uniforms.uLamp.value = THREE.MathUtils.lerp(vol.uniforms.uLamp.value, 1.4 + lampK * 0.18, curtain)
+      du.uLamp.value = THREE.MathUtils.lerp(du.uLamp.value, 0.14, curtain)
+    }
     bloom.intensity = state.bloom ?? 1
     // The lens only flares for someone looking into it, not from behind the projector.
     const facing = THREE.MathUtils.smoothstep(camera.position.clone().sub(LENS).normalize().dot(beam.axis), 0.1, 0.7)
@@ -847,10 +1022,13 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     const hs = state.house ?? 0
     hallMat.uniforms.uHouse.value = hs
     hallMat.uniforms.uExposure.value = state.exposure ?? 1
+    hallMat.uniforms.uScreening.value = screening
+    hallMat.uniforms.uAfterglow.value.set(state.reflection ?? 0, state.reflectionLight ?? 0)
+    frameSeats(camera)
     houseLight.intensity = hs * 1.4
-    starU.uTime.value = t
+    starU.uTime.value = hallTime
     starU.uOn.value = 1 - hs * 0.85
-    screenLight.intensity = 0.9 * (1 - hs)
+    stars.position.y = -0.72 * screening // below the acoustic baffles from Five's back row
     scene.fog.density = THREE.MathUtils.lerp(0.022, 0.012, hs)
 
     // Chapter Three's journey is its own world, drawn instead of the hall.
@@ -859,10 +1037,23 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     const jy = state.journey ? worlds.journey() : game ? worlds[game.level]() : null
     // Chapter Four ends on the cinema's screen: the game plays there, framed for it, while the hall is drawn.
     const onScreen = !!game?.onScreen
+    // Chapter Five plays there throughout, as a picture with its own post (theater: 0..1, how far the hall's
+    // post has stepped back for it), always in its landscape framing.
+    const th = onScreen ? game.theater : undefined, theater = th !== undefined
     if (game) {
-      game.portrait = camera.aspect < 0.85 // on the screen too, so its centre crop matches the full-frame view
+      game.portrait = !theater && camera.aspect < 0.85 // Four's last world on the screen: its centre crop matches the full-frame view
       game.mobile = mobile
     }
+    if (theater) {
+      theaterShare = game.share ?? theaterShare
+      sizePicture(theaterWidth())
+    }
+    // Under a picture the hall holds still: the lamp's shadow map is drawn once more and kept, and the faint
+    // beam is marched in fewer steps.
+    const settled = theater && th >= 1
+    if (settled && lamp.shadow.autoUpdate) lamp.shadow.needsUpdate = true
+    lamp.shadow.autoUpdate = !settled
+    vol.uniforms.uSteps.value = settled ? Math.min(volSteps, 24) : volSteps
     // A level reached before it was prepared (a jump from the contents, or a scroll that never paused):
     // hold its transition's full cover, with nothing drawn behind it, until prepare() has it ready. On
     // the cinema's screen it is simply left off until then.
@@ -870,28 +1061,91 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     urgent = cold ? game.level : null
     if (cold) urgentAt = performance.now()
     if (cold) prepare(game.level)
-    const res = jy && !cold ? jy.update(state.journey ?? game, t, onScreen ? FILM_ASPECT : camera.aspect) : null
+    // A world sizes its points and hairlines by the drawing buffer: for the picture that is the picture's own size.
+    const bufferSize = renderer.getDrawingBufferSize
+    if (theater) renderer.getDrawingBufferSize = v => v.copy(picSize)
+    let res = null
+    try { res = jy && !cold ? jy.update(state.journey ?? game, t, onScreen ? FILM_ASPECT : camera.aspect) : null } finally { renderer.getDrawingBufferSize = bufferSize }
     // (Five's first world, reached cold by a jump or a slow network while its models still load, holds its own seam's cover.)
     const coldKind = INTO[game?.level] ?? (game?.level === five.FIRST ? five.SEAMS[0].kind : null)
-    const fx = !!game && !onScreen && ((cold && !!coldKind) || !!game.kind)
-    levelFx.enabled = fx
-    if (fx) levelFx.set(cold ? coldKind : game.kind, cold ? 0.5 : game.phase, t)
+    // A transition covers the frame in Four and the picture in Five (it is part of the film there).
+    const fx = !!game && (theater || !onScreen) && ((cold && !!coldKind) || !!game.kind)
+    levelFx.enabled = fx && !theater
+    picFx.enabled = fx && theater
+    if (fx) (theater ? picFx : levelFx).set(cold ? coldKind : game.kind, cold ? 0.5 : game.phase, t)
     coldHold = cold && fx
     const grade = game ? Object.assign(gradeNow, GRADE[game.level], res?.grade) : null
     const walker = res?.here ?? null
     // The film: on the screen from the seats, or the whole frame once the camera is inside it.
-    const f = jy ? null : state.film
+    const f = jy || !film ? null : state.film
     const inFilm = !!f && f.inside >= 1
     filmScreen.visible = !!f && !inFilm && (f.show ?? 1) > 0.001
     if (f) {
       f.portrait = camera.aspect < 0.85
-      getFilm().update(f, t)
+      film.update(f, t)
       filmScreen.material.color.setScalar(f.show ?? 1)
       showOnScreen(film.rt.texture)
       if (inFilm) film.cropFor(camera.aspect, renderer.getDrawingBufferSize(drawSize).y)
       else claim(film.rt), film.renderToTexture()
     }
-    if (onScreen && !cold) {
+    picture.visible = false
+    if (theater) {
+      // The picture: the world (or nothing, under a held cover) through its own grade and the transition.
+      const own = grade
+      picRender.mainScene = cold ? nothing : jy.scene
+      picRender.mainCamera = jy.camera
+      picBloom.intensity = own.bloom + (res?.dream ?? 0) * 0.9
+      picBloom.luminanceMaterial.threshold = own.threshold
+      fill.value = screening * (own.fill ?? 0)
+      picFringe.offset.set(0.0008, 0.0005).multiplyScalar(1 - 0.44 * screening)
+      picVignette.darkness = own.vignette
+      picScan.blendMode.opacity.value = own.scan
+      picGrain.blendMode.opacity.value = grainBase * (own.grain ?? 0.45)
+      const show = cold && !fx ? 0 : game.show ?? 1
+      picture.material.uniforms.uShow.value = show
+      picture.visible = show > 0.001
+      if (picture.visible) {
+        const prev = renderer.getRenderTarget()
+        pic.render()
+        // The transition adds a second swap to the picture's own grade.
+        const done = picFx.enabled ? pic.inputBuffer : pic.outputBuffer
+        readPicture(done)
+        renderer.setRenderTarget(prev)
+        picture.material.uniforms.tPic.value = done.texture
+      } else {
+        picSeen.fill(0)
+        picFresh = true
+      }
+      filmScreen.visible = false
+      // Four's screen target is not needed again until the reader scrolls back up into Four's last frames.
+      if (th >= 1 && gameRT && screenRT === gameRT) gameRT.dispose(), (screenRT = null)
+    } else if (!reading && !picFresh && picAll.r + picAll.g + picAll.b > 0) picSeen.fill(0), (picFresh = true) // the picture is gone: so is its light
+    // The room in the picture's light. Eased over a few frames (the read-back steps; a strike still lands at once).
+    const showK = theater ? picture.material.uniforms.uShow.value : 0
+    if (picFresh || theater) {
+      const ease = 1 - Math.exp(-Math.min(0.1, timer.getDelta()) * 14)
+      picAll.setRGB(0, 0, 0)
+      for (let k = 0; k < 3; k++) {
+        const c = picLight[k]
+        c.r += (picSeen[k * 3] * showK * PIC_ROOM - c.r) * ease
+        c.g += (picSeen[k * 3 + 1] * showK * PIC_ROOM - c.g) * ease
+        c.b += (picSeen[k * 3 + 2] * showK * PIC_ROOM - c.b) * ease
+        picAll.r += c.r / 3, picAll.g += c.g / 3, picAll.b += c.b / 3
+      }
+      if (picAll.r + picAll.g + picAll.b < 1e-5) { for (const c of picLight) c.setRGB(0, 0, 0); picAll.setRGB(0, 0, 0); picFresh = false }
+    }
+    // The seats: the screen's bounce is the picture's while one plays (its cool white otherwise, as Four's end leaves it).
+    const mix = theater ? th : 0
+    const glow = 0.9 * (1 - mix), seatK = PIC_SEATS * mix
+    screenLight.color.setRGB(SCREEN_GLOW.r * glow + picAll.r * seatK, SCREEN_GLOW.g * glow + picAll.g * seatK, SCREEN_GLOW.b * glow + picAll.b * seatK)
+    screenLight.intensity = 1 - hs
+    if (theater) {
+      // The beam carries the picture: its colour, and its strength with the picture's brightness.
+      const lum = (0.2126 * picAll.r + 0.7152 * picAll.g + 0.0722 * picAll.b) / PIC_ROOM
+      vol.uniforms.uBeamColor.value.lerp(beamTint.copy(picAll).multiplyScalar(1 / (PIC_ROOM * Math.max(lum, 0.02))).lerp(WHITE, 0.45), 0.2 * th)
+      vol.uniforms.uLamp.value *= THREE.MathUtils.lerp(1, 0.3 + 1.4 * Math.min(lum, 0.5), th)
+    }
+    if (onScreen && !cold && !theater) {
       const prev = renderer.getRenderTarget()
       renderer.setRenderTarget(gameTarget())
       renderer.clear()
@@ -910,7 +1164,7 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     // as the hall comes into view (k: 0 inside the screen, 1 at the seats), so nothing jumps at the cut.
     const k = onScreen ? game.back ?? 1 : 1
     const own = grade ?? GRADE.arcade // the films and the journey are graded like the coast
-    scan.blendMode.opacity.value = grade ? grade.scan * (onScreen ? 1 - k : 1) : 0
+    scan.blendMode.opacity.value = grade && !theater ? grade.scan * (onScreen ? 1 - k : 1) : 0
     vignette.darkness = away ? own.vignette : THREE.MathUtils.lerp(own.vignette, 0.72, k) // a film is graded on its own; the hall's heavy vignette would muddy it
     // The films and the journey are bright, painted daylight: bloom only their true highlights and keep
     // their colour (Neutral); the dark hall keeps AgX, which holds the lamp's flood gracefully.
@@ -919,8 +1173,19 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     bloom.luminanceMaterial.threshold = away ? own.threshold : THREE.MathUtils.lerp(own.threshold, 0.32, k)
     if (away) bloom.intensity = own.bloom + (res?.dream ?? 0) * 0.9 // the arcade dance blooms softer and wider
     else if (onScreen) bloom.intensity = THREE.MathUtils.lerp(own.bloom, bloom.intensity, k)
+    if (theater) {
+      // The picture is already graded: the hall's post steps back from it (th), keeping a glow off its
+      // brightest light, a lighter vignette and little of its grain and colour fringe.
+      vignette.darkness = THREE.MathUtils.lerp(0.72, HALL_FILM.vignette, th)
+      bloom.luminanceMaterial.threshold = THREE.MathUtils.lerp(0.32, HALL_FILM.threshold, th)
+      bloom.intensity = THREE.MathUtils.lerp(state.bloom ?? 1, HALL_FILM.bloom, th)
+      grain.blendMode.opacity.value = grainBase * THREE.MathUtils.lerp(1, HALL_FILM.grain, th)
+    }
+    fringe.offset.set(0.0008, 0.0005).multiplyScalar(theater ? THREE.MathUtils.lerp(1, HALL_FILM.fringe, th) : 1) // (the picture has its own lens)
     // The seams: the world as an ink drawing on the book's paper, and the wave between the two.
     const sk = state.sketch
+    focus.enabled = screening > 0 && !sk
+    sketch.enabled = !focus.enabled
     const su = sketch.uniforms
     sketch.cam = away ? away.camera : camera
     su.uR.value = sk ? sk.r : 1e5
@@ -936,6 +1201,7 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
       su.uTint2.value.set(sk.tint2 ?? sk.tint ?? '#ffe2b0')
       su.uAuto.value = sk.tint ? 0 : 1
       su.uGrid.value = sk.grid ?? 0.4
+      su.uCell.value = sk.cell ?? 0
       su.uShimmer.value = sk.shimmer ?? 0.8
       su.uRaw.value = sk.raw ? 1 : 0
     }
@@ -943,14 +1209,22 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     composer.render()
   }
 
-  card('prologue', { kicker: 'Now showing', title: 'Tejas Govind' })
-  // The two bakes' uploads and the hall's programs each in a frame of their own, not all in the first one
-  // (~300 ms together on the desktop), so the landing answers the pointer sooner.
-  renderer.initTexture(show)
+  card('prologue', { kicker: 'Portfolio', title: 'Tejas Govind' })
+  // Finish uploads before linking. A texture upload can otherwise wait
+  // synchronously for the driver to finish the entire shader queue.
+  for (const map of [show, house, detail]) {
+    await nextFrame()
+    renderer.initTexture(map)
+  }
   await nextFrame()
-  renderer.initTexture(house)
-  await nextFrame()
-  await offscreen(() => compileAsync(scene, camera), composer.inputBuffer).catch(() => {})
+  const room = offscreen(() => compileAsync(scene, camera), composer.inputBuffer)
+  const post = offscreen(() => compilePasses(renderer, camera, [
+    vol.march, vol.composite, bloom.luminanceMaterial,
+    bloom.mipmapBlurPass.downsamplingMaterial, bloom.mipmapBlurPass.upsamplingMaterial,
+    gradePass.fullscreenMaterial,
+  ]), composer.inputBuffer)
+  const ink = compileAsync(sketch.scene, sketch.camera)
+  await Promise.all([room, post, ink])
   await nextFrame()
   // Compile both grades now, each in a frame of its own (the post's programs: ~90 ms a grade, the hall's
   // own one otherwise landing on the first frame drawn), so crossing into a film doesn't stall either.
@@ -973,6 +1247,13 @@ export async function createCinema(canvas, { mobile = false, onProgress } = {}) 
     get calm() { return calm() },
     set still(v) { still = v },
     setActive: v => { active = v },
-    debug: { built, warm, gpu, vol, bloom, toneMap, grain, dust, lamp, hallMat, seats, projector, screenLight, hemi, bulb, flare, streak, levelFx, scan },
+    /** Where the cinema's screen is in the frame as last drawn: [left, top, width, height] in 0..1 (Five's words sit on it). */
+    screenRect() {
+      // (its edges where they cross its middle: the seat looks down a little, so its sides lean by a few pixels)
+      const at = (x, y) => corner.set(x, SCREEN.y + y, SCREEN.z).project(camera)
+      const l = at(SCREEN_W / 2, 0).x, r = at(-SCREEN_W / 2, 0).x, top = at(0, SCREEN_H / 2).y, bottom = at(0, -SCREEN_H / 2).y // +x is screen-left
+      return [l * 0.5 + 0.5, 0.5 - top * 0.5, (r - l) * 0.5, (top - bottom) * 0.5]
+    },
+    debug: { built, warm, gpu, vol, bloom, toneMap, grain, dust, lamp, hallMat, seats, projector, screenLight, hemi, bulb, flare, streak, levelFx, scan, pic, picSize, picLight, picFx },
   }
 }

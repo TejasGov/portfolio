@@ -2,12 +2,13 @@ import { PLATEAU, coverAt } from './levels'
 
 /*
  * Chapter Five's level map, in the shape of levels.js: one scroll (P, 0..1 through the chapter) plays
- * ten fan-tribute film worlds, one at a time. The map is laid out in svh of scroll (each world's own
+ * ten fan-tribute film worlds, one at a time, all of them on the cinema's screen, watched from a seat
+ * (timeline.js THEATER; world.js draws each as a picture with its own grade). The map is laid out in svh of scroll (each world's own
  * length, the same gap and seam size between every two) and divided by the chapter's height, SVH, which
  * ChapterFive.jsx uses for its section: so a world's pace per screen of scroll is set here alone.
  *   hall     P 0      - 0.0243  in the hall after Four's back-out: Four's last world fades off the screen,
  *                               the projector flares for a new reel, the swing comes up on the screen and
- *                               the camera pushes into it (timeline.js)
+ *                               the seat settles (timeline.js)
  *   swing    P 0.0243 - 0.2085  Spider-Man (swing.js)              500 svh
  *   dive     P 0.2167 - 0.3861  Iron Man (dive.js)                 460 svh
  *   landing  P 0.3943 - 0.4915  Thor (landing.js)                  264 svh
@@ -17,9 +18,9 @@ import { PLATEAU, coverAt } from './levels'
  *   (2026-12: kong 320 svh (kong.js) follows the landing; bond 300 svh (bond.js) and trex 300 svh (trex.js) follow the
  *    dance, before the final. The P figures in this table predate them: movies.js computes the real ones.)
  *   final    P 0.8703 - 0.9716  Argentina 2022 (final.js)          275 svh
- *   back-out P 0.9716 - 1       the final plays on the cinema's screen (p held at 1) and the camera backs
- *                               out into the hall, where the epilogue begins (and fades it)
- * Between worlds a covering transition (levelfx.js) hides the swap: only one world is ever drawn.
+ *   close    P 0.9716 - 1       the final holds on the screen (p at 1), the house lights begin to rise and
+ *                               the seat settles back to where the epilogue begins (and fades it)
+ * Between worlds a covering transition (levelfx.js) hides the swap, on the screen: only one world is ever drawn.
  *   whip     P 0.1984 - 0.2268  swap at 0.2126     swing -> dive
  *   storm    P 0.3760 - 0.4044  swap at 0.3902     dive -> landing
  *   bats     P 0.4814 - 0.5098  swap at 0.4956     landing -> chase
@@ -33,7 +34,7 @@ import { PLATEAU, coverAt } from './levels'
  */
 /** The dance world's own p over which its routine plays (dance.js), so the scene player (lib/autoplay.js) can play it in real time. */
 export const DANCE_SPAN = [0.075, 0.93]
-const HALL = 66, GAP = 22, HALF = 38.5, OUT = 77 // svh: the push-in, the gap between two walks, half a seam, the back-out
+const HALL = 66, GAP = 22, HALF = 38.5, OUT = 77 // svh: the open in the hall, the gap between two walks, half a seam, the close
 const PLAN = [['swing', 500], ['dive', 460], ['landing', 264], ['kong', 320], ['chase', 300], ['vault', 300], ['dance', 340], ['bond', 300], ['trex', 300], ['final', 275]]
 // Thor's strike whites out into Godzilla's glowing mouth (kong.js opens inside it); the laser's white flare opens on the gun
 // barrel's white field, the storm on the jungle's rain.
@@ -57,25 +58,25 @@ export const LAST = LEVELS[LEVELS.length - 1].name
 /*
  * Each world's grade (world.js applies it, as levels.js GRADE; a world may override any of it by
  * returning { grade } from update). Lens flares off the city lights and the landing's god-rays are the
- * worlds' own (sprites and shafts in their scenes); this is the frame's bloom, vignette, grain, scan.
+ * worlds' own (sprites and shafts in their scenes). Fill lifts the low end before projection.
  */
 export const GRADE = {
-  swing: { bloom: 0.8, threshold: 0.7, vignette: 0.4, grain: 0.3, scan: 0 }, // golden hour: soft bloom off the sun on glass and stone
-  chase: { bloom: 0.9, threshold: 0.62, vignette: 0.62, grain: 0.55, scan: 0 }, // sodium-orange night: fire and streetlights bloom, the dark holds
-  dance: { bloom: 0.45, threshold: 0.88, vignette: 0.22, grain: 0.12, scan: 0 }, // punchy comic colour: clean, flat, little vignette
-  dive:{ bloom: 0.7, threshold: 0.72, vignette: 0.55, grain: 0.5, scan: 0 }, // cool and filmic: the city's lights bloom
-  landing: { bloom: 0.6, threshold: 0.8, vignette: 0.5, grain: 0.35, scan: 0 }, // dusky and stormy
-  final: { bloom: 0.95, threshold: 0.68, vignette: 0.38, grain: 0.3, scan: 0 }, // warm floodlight, bloom on the confetti
-  vault: { bloom: 0.55, threshold: 0.86, vignette: 0.18, grain: 0.08, scan: 0 }, // sterile cool white, high key: only the white walls and lamps bloom
-  kong: { bloom: 1.0, threshold: 0.6, vignette: 0.55, grain: 0.35, scan: 0 }, // Hong Kong at night: neon and the atomic breath bloom hard
-  bond: { bloom: 0.4, threshold: 0.9, vignette: 0.35, grain: 0.25, scan: 0 }, // the gun barrel: hard white, black, one red
-  trex: { bloom: 0.7, threshold: 0.7, vignette: 0.6, grain: 0.45, scan: 0 }, // rain at night in the jungle: flashlights and lightning bloom
+  swing: { fill: 0.17, bloom: 0.8, threshold: 0.7, vignette: 0.4, grain: 0.3, scan: 0 }, // golden hour: soft bloom off the sun on glass and stone
+  chase: { fill: 0.42, bloom: 0.9, threshold: 0.62, vignette: 0.54, grain: 0.4, scan: 0 }, // sodium-orange night: fire and streetlights bloom, the dark holds
+  dance: { fill: 0, bloom: 0.45, threshold: 0.88, vignette: 0.22, grain: 0.12, scan: 0 }, // punchy comic colour: clean, flat, little vignette
+  dive: { fill: 0.33, bloom: 0.7, threshold: 0.72, vignette: 0.48, grain: 0.35, scan: 0 }, // cool and filmic: the city's lights bloom
+  landing: { fill: 0.24, bloom: 0.6, threshold: 0.8, vignette: 0.5, grain: 0.35, scan: 0 }, // dusky and stormy
+  final: { fill: 0.12, bloom: 0.95, threshold: 0.68, vignette: 0.38, grain: 0.3, scan: 0 }, // warm floodlight, bloom on the confetti
+  vault: { fill: 0.06, bloom: 0.55, threshold: 0.86, vignette: 0.18, grain: 0.08, scan: 0 }, // sterile cool white, high key: only the white walls and lamps bloom
+  kong: { fill: 0.28, bloom: 1.0, threshold: 0.6, vignette: 0.5, grain: 0.35, scan: 0 }, // Hong Kong at night: neon and the atomic breath bloom hard
+  bond: { fill: 0, bloom: 0.4, threshold: 0.9, vignette: 0.35, grain: 0.25, scan: 0 }, // the gun barrel: hard white, black, one red
+  trex: { fill: 0.85, bloom: 0.7, threshold: 0.7, vignette: 0.48, grain: 0.32, scan: 0 }, // rain at night in the jungle: flashlights and lightning bloom
 }
 
 const clamp01 = x => Math.min(1, Math.max(0, x))
 
 /**
- * Where the chapter is at progress P (Five's worlds only: the hall and the back-out are timeline.js's).
+ * Where the chapter is at progress P (Five's worlds only: the open and the close are timeline.js's).
  * Returns { i, level (its name), p (that world's own progress), kind (a seam's kind, see KINDS, or null:
  * the transition on screen), phase (0..1 through it, 0.5 = the swap), cover (0..1..0) }.
  * `still` (reduced motion): no transitions, the worlds cut.

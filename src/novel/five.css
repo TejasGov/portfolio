@@ -22,33 +22,150 @@
 .five-fan {
   text-shadow: 0 4px 50px rgb(3 5 11 / 0.95), 0 1px 3px rgb(3 5 11 / 0.8);
 }
-/* A phone: the title stays low, under the tower's crown and blade; the caption clears the scene player.
-   Every scene's slate docks just under the header as a compact two-line card (the name on one line, the
-   swing's skip link beside it), so the worlds keep the lower and middle frame for their subject. */
+/* The cinema's screen as it sits in the frame (Stage.jsx writes the four lengths each time it moves; the
+   fallbacks are the seat's own numbers on a 16:10 frame). Everything inside is placed against the picture. */
+.five-screen {
+  left: var(--sx, 6vw);
+  top: var(--sy, 7svh);
+  width: var(--sw, 88vw);
+  height: var(--sh, 36.6vw);
+}
+/* A scene's slate: a small sign under the screen at its left edge, lit along its top like a brass plate. */
+.five-slate {
+  position: absolute;
+  left: 0;
+  top: calc(100% + clamp(22px, 4.6svh, 46px)); /* under the screen's own masking and its light strip */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 16px;
+  row-gap: 2px;
+  max-width: 100%;
+  padding: 10px 16px 11px;
+  border-radius: var(--r-ctl);
+  background: rgb(6 10 20 / 0.82);
+  border-top: 1px solid rgb(255 226 184 / 0.7);
+  box-shadow: 0 -10px 22px -12px rgb(255 214 160 / 0.5);
+}
+.five-slate > .font-display {
+  font-size: clamp(1.15rem, 1.7vw, 1.5rem);
+}
+.five-slate > a {
+  margin-block: -12px; /* a 44 px target that does not grow the sign */
+}
+/* The film's own lines (the suit-up prompt, the final's caption): a surtitle under the screen, centred, so
+   nothing is ever laid over the picture. A slate and a surtitle are never up together. */
+.five-sub {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + clamp(22px, 4.6svh, 46px));
+  width: fit-content;
+  max-width: 92%;
+  margin-inline: auto;
+  border-radius: var(--r-ctl);
+  border-top: 1px solid rgb(255 226 184 / 0.7);
+  box-shadow: 0 -10px 22px -12px rgb(255 214 160 / 0.5);
+}
+.five-caption > .font-display {
+  font-size: clamp(1.15rem, 2.1vw, 1.9rem);
+}
+/* The box office (ChapterFive.jsx BoxOffice): a board under the screen and as wide as it, lit like the slates.
+   Ten scenes, five to a row; each is a 44 px target, and a long name takes a second line. */
+.five-box {
+  position: absolute;
+  /* As wide as the screen, but never past the frame: at the close a portrait frame crops the screen's sides.
+     On a wide, short frame the screen is narrow: there the board is 920px, so five names still fit a row. */
+  left: max(10px - var(--sx, 6vw), min(0px, (var(--sw, 88vw) - 920px) / 2));
+  right: max(var(--sx, 6vw) + var(--sw, 88vw) - 100vw + 10px, min(0px, (var(--sw, 88vw) - 920px) / 2));
+  top: calc(100% + clamp(22px, 4.6svh, 46px));
+  /* Never past the frame's foot: it is fixed, so what a short frame cut off could not be scrolled to. There it scrolls inside itself. */
+  max-height: calc(100svh - var(--sy, 7svh) - var(--sh, 36.6vw) - clamp(22px, 4.6svh, 46px) - 6px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+  padding: 6px 18px 10px;
+  border-radius: var(--r-panel);
+  background-color: rgb(6 10 20 / 0.86); /* its grain is index.css .grain-night */
+  border-top: 1px solid rgb(255 226 184 / 0.7);
+  box-shadow: 0 -10px 22px -12px rgb(255 214 160 / 0.5);
+}
+.five-box ol {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  column-gap: 22px;
+}
+.five-box li {
+  display: flex;
+}
+.five-box button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding-block: 7px;
+  background: linear-gradient(90deg, var(--dot) 2px, transparent 2px) 0 0 / 6px 2px repeat-x; /* a rule of dots (index.css "Chrome") */
+  text-align: left;
+  transition: color 0.15s;
+}
+.five-box-name {
+  font-size: clamp(0.95rem, 1.15vw, 1.1rem);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.five-box-play {
+  margin-left: auto;
+  font-size: 0.7rem;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+.five-box button:is(:hover, :focus-visible) {
+  color: #ffd9a0;
+}
+.five-box button:is(:hover, :focus-visible) .five-box-play {
+  opacity: 1;
+}
+.five-box button:focus-visible {
+  outline: 2px solid #ffd9a0;
+  outline-offset: 2px;
+}
+/* While a scene's world is being prepared: the dither bar along the row's foot. */
+.five-box-load {
+  position: absolute;
+  inset: auto 0 0;
+}
+.five-box button[aria-disabled='true'] {
+  opacity: 0.45;
+}
+/* The page number steps aside: on a short or narrow frame it would sit on the board's last row. */
+body:has(.five-box:not([inert])) [data-folio] {
+  visibility: hidden;
+}
+/* A phone: the picture is a band across the frame; the signs sit closer under it and inside its edges. */
 @media (max-width: 760px) and (orientation: portrait) {
-  .five-caption {
-    margin-bottom: 64px; /* over the scene player's row (44px) */
+  .five-sub,
+  .five-slate,
+  .five-box {
+    top: calc(100% + 18px);
   }
-  .five-slate {
-    margin-top: calc(74px - 13svh); /* the grid's top padding is 13svh: this sits 74px from the top, under the header */
-    padding: 10px 14px;
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-content: space-between;
-    align-items: center;
+  /* Two columns that read down: one to five, then six to ten. On a short phone the board scrolls inside itself. */
+  .five-box {
+    max-height: calc(100svh - var(--sy, 30svh) - var(--sh, 31svh) - 28px);
+    padding-inline: 12px;
+  }
+  .five-box ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto);
+    grid-auto-flow: column;
     column-gap: 14px;
   }
-  .five-slate > :first-child {
-    grid-column: 1 / -1;
+  .five-box button {
+    gap: 8px;
   }
-  .five-slate > :nth-child(2) {
-    margin-top: 4px;
-    font-size: 1.3rem;
-    white-space: nowrap;
-  }
-  .five-slate > a {
-    margin-top: 0;
-    white-space: nowrap;
+  .five-slate {
+    left: 8px;
+    max-width: calc(100% - 16px);
   }
 }
 
@@ -65,4 +182,8 @@
   .five-pulse {
     animation: none;
   }
+}
+/* While the scene list is open, the slate steps aside: on a phone it sat on the list's seventh and eighth rows. */
+body:has(#five-scenes) .five-slate {
+  visibility: hidden;
 }

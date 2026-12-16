@@ -1,0 +1,176 @@
+/*
+ * M1, More projects (refs/design/scroll-integration-spec.md, section 2): the heading pins with four small frames
+ * at its right, each a poster clipped to its own drawing; they travel to the wall and open into the whole poster.
+ * ChapterTwo.jsx useM1() writes transform, clip-path and opacity from the scroll; this file is the layout.
+ * Below the gate, or where the posters cannot fit one screen (.is-flow), nothing here applies: the wall and its
+ * slide-up entry stay as index.css "Chapter Two's lobby" has them.
+ */
+.one-sheet-shade,
+.lobby-chips {
+  display: none;
+}
+
+/* Paper chapters keep their accents within the element being introduced.
+   The unanimated version of each is the fully legible, settled page. */
+@media (prefers-reduced-motion: no-preference) {
+  #tools button {
+    background: linear-gradient(currentColor, currentColor) left calc(50% + 0.7em) / 0 1px no-repeat;
+    transition: background-size 180ms ease-out;
+  }
+  #tools button:is(:hover, :focus-visible) {
+    text-decoration: none;
+    background-size: 100% 1px;
+  }
+
+  /* Don't move the desk or its controls during the iframe's first paint. */
+  #setup .tray-paper::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 47% 52%, #b7ffe9a6, #32bfb749 47%, transparent 72%);
+    opacity: 0;
+    transition: opacity 560ms ease-out;
+  }
+  #setup .tray-paper[aria-busy="true"]::after { opacity: 1; }
+
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    /* The tray is often already loaded when it reaches the viewport. */
+    #setup .tray-paper[aria-busy="false"]::after {
+      animation: tray-focus linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 82%;
+    }
+    @keyframes tray-focus {
+      from { opacity: 0.9; transform: scale(1.08); }
+      to { opacity: 0; transform: scale(1); }
+    }
+  }
+
+  @supports ((animation-timeline: view()) and (animation-range: entry 0% entry 100%)) {
+    .lobby-m1 { view-timeline: --posters block; }
+    .one-sheet:first-child .one-sheet-art {
+      animation: poster-focus linear both;
+      animation-timeline: --posters;
+      animation-range: entry 14% entry 85%;
+    }
+    @keyframes poster-focus {
+      from { opacity: 0.38; }
+      to { opacity: 1; }
+    }
+
+    #lab { view-timeline: --lab block; }
+    .lab-row:first-child { position: relative; }
+    .lab-row:first-child::before {
+      content: '';
+      position: absolute;
+      inset: -16px 0 auto;
+      height: 18px;
+      pointer-events: none;
+      background: linear-gradient(90deg, #5789ab, #6d67c9 38%, #7ec6ce 82%, transparent);
+      mask: radial-gradient(circle at 1px 1px, black 1.25px, transparent 1.5px) 0 0 / 6px 6px;
+      transform-origin: bottom left;
+      animation: lab-dots linear both;
+      animation-timeline: --lab;
+      animation-range: entry 16% entry 56%;
+    }
+    @keyframes lab-dots {
+      from { opacity: 0; transform: scale(0.35, 1); }
+      44% { opacity: 1; transform: scale(0.76, 1); }
+      to { opacity: 0; transform: scale(1, 0.12); }
+    }
+  }
+}
+
+/* The gate is in the stylesheet, not switched by JS after first layout, so a reload restores the same scroll. = M1 in ChapterTwo.jsx */
+@media (min-width: 1100px) and (min-height: 560px) and (prefers-reduced-motion: no-preference) {
+  .lobby-m1:not(.is-flow) {
+    height: 170svh; /* 100svh for the stage to arrive, 70svh pinned */
+  }
+  .lobby-m1:not(.is-flow) .lobby-m1-stick {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: visible clip; /* clip, never hidden: a clipped box cannot be scrolled by focus. Sideways stays open for the end posters' shadows. */
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 3svh;
+    padding: calc(100px + 2svh) 0 4svh; /* the heading sits clear of the header's paper fade (Book.jsx, 120px) */
+  }
+  .lobby-m1:not(.is-flow) :is(.lobby-m1-head, .lobby-chips) {
+    grid-area: 1 / 1;
+  }
+  /* Never seen: where the small frames rest, for useM1() to measure. */
+  .lobby-m1:not(.is-flow) .lobby-chips {
+    display: flex;
+    gap: 12px;
+    justify-self: end;
+    align-self: end;
+    visibility: hidden;
+  }
+  .lobby-chips i {
+    width: 7vw;
+    aspect-ratio: 5 / 3; /* a drawing (200 x 120) and its margins */
+  }
+  /* The site's own size put the end of "projects" under the first small frame at 1440 wide. */
+  .lobby-m1:not(.is-flow) #also-title {
+    font-size: clamp(2.2rem, 5vw, 4.8rem);
+  }
+  .lobby-m1:not(.is-flow) .lobby-wall {
+    grid-area: 2 / 1;
+    align-self: center;
+    justify-self: center;
+    width: 100%; /* useM1() caps it (max-width) where the posters would be taller than the room */
+    margin-top: 0;
+    padding-block: 0;
+  }
+  /* The scroll places the posters here; the slide-up entry would be a second hand on the same transform. */
+  .lobby-m1:not(.is-flow) .lobby-wall[data-enter] .one-sheet {
+    position: relative;
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  /* The poster's shadow, outside the part that moves and scales (a blurred shadow inside a scaling layer is
+     repainted every frame). It never changes size; it only fades in as its poster comes to rest. */
+  .lobby-m1:not(.is-flow) .one-sheet-shade {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    height: 150cqi; /* the face: 2 / 3 of the poster's own width */
+    border-radius: 3px;
+    box-shadow: 0 14px 28px rgb(40 26 10 / 0.22), 0 2px 3px rgb(40 26 10 / 0.18); /* = .one-sheet-face in index.css: at rest the wall is today's wall */
+    will-change: opacity;
+  }
+  .lobby-m1:not(.is-flow) .one-sheet-mv {
+    position: relative;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  .lobby-m1:not(.is-flow) .one-sheet-face {
+    box-shadow: none;
+    will-change: clip-path;
+  }
+  .lobby-m1:not(.is-flow) .one-sheet-links {
+    will-change: opacity;
+  }
+}
+/* A laptop: the heading goes on one line, so the posters keep their room. */
+@media (min-width: 1100px) and (min-height: 560px) and (max-height: 780px) and (prefers-reduced-motion: no-preference) {
+  .lobby-m1:not(.is-flow) .lobby-m1-head {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 28px;
+    align-items: end;
+  }
+  .lobby-m1:not(.is-flow) .lobby-m1-head .poster {
+    grid-column: 1 / -1;
+  }
+  .lobby-m1:not(.is-flow) #also-title {
+    margin-top: 8px;
+    font-size: clamp(2rem, 3.6vw, 3rem);
+  }
+  .lobby-m1:not(.is-flow) .lobby-m1-head .font-serif {
+    margin: 0 0 0.1em;
+  }
+}

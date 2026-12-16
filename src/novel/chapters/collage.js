@@ -18,9 +18,9 @@ export const SPREADS = [
     id: 'title',
     items: [
       { kind: 'note', text: '25.4358° N, 81.8463° E', x: 63, y: 21, size: 2.1, r: -1.2, pt: { x: 46, y: 8.5 } },
-      { kind: 'note', text: '← Where the flashback starts', x: 64, y: 27.5, size: 1.7, r: 1, pt: { x: 34, y: 13 } },
+      { kind: 'note', text: '← Where I grew up', x: 64, y: 27.5, size: 1.7, r: 1, pt: { x: 34, y: 13 } },
       { kind: 'about', x: 7, y: 44, r: -1, pt: { x: 12.25, y: 44 } },
-      { kind: 'note', text: 'Things I loved as a kid in Prayagraj →', x: 58, y: 86, size: 2.2, r: -1.2, pt: { x: 4, y: 90.4 } },
+      { kind: 'note', text: 'Things I loved as a kid in Prayagraj →', x: 58, y: 86, size: 2.2, r: -1.2, pt: { x: 4, y: 91 } }, // a phone: under the About card (index.css .about, lifted 13svh), above the page number
       { kind: 'map', x: 60, y: 36, w: 30, r: -2, depth: 0.35, pt: false },
     ],
   },

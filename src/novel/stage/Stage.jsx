@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { store } from '../lib/store'
-import { createCinema, LENS } from '../cinema/world'
-import { stateAt, PROJECT_IDS, section, workSlot } from '../cinema/timeline'
+import { createCinema, loadCinemaAssets, LENS } from '../cinema/world'
+import { stateAt, section } from '../cinema/timeline'
 import { LEVELS, levelAt } from '../cinema/levels'
 import * as five from '../cinema/movies'
 
@@ -25,42 +25,61 @@ export default function Stage() {
     const lens = new THREE.Vector3()
     const resize = () => world?.resize(innerWidth, innerHeight)
 
-    // The landing (landing/scene.js) covers the booth and draws its own world: the booth's startup (its noise
-    // volume, the bakes' uploads, its first compile: frames of 70-300 ms) waits until the reader is past the
-    // landing's middle, on the way to black, or asks the box office. It asks in the browser's idle time (at most
-    // 400 ms on), so the startup's first step doesn't land inside the reader's scroll frame.
-    let started = false, later = 0, asked = false
+    // Once the landing has its first full frame, idle time can fetch the next
+    // room. Keep the second renderer asleep until navigation or scroll intent.
+    let started = false, asked = false, assets, idle
+    const preload = () => {
+      if (!alive || started || assets || document.hidden) return
+      assets = loadCinemaAssets()
+      assets.catch(() => { assets = undefined }) // a later visit can retry
+    }
+    const ready = () => {
+      const net = navigator.connection
+      if (net?.saveData || /2g|3g/.test(net?.effectiveType) || navigator.deviceMemory < 4) return
+      if (reduced()) return start()
+      idle = window.requestIdleCallback?.(preload)
+    }
     const start = () => {
       if (started || !alive) return
       started = true
-      clearTimeout(later)
       removeEventListener('scroll', early)
       removeEventListener('novel:warm', start)
-      boot()
+      // Let the navigation paint before creating a WebGL context.
+      requestAnimationFrame(() => setTimeout(() => {
+        if (!alive) return
+        boot().catch(error => {
+          console.warn('Cinema unavailable', error)
+          document.documentElement.dataset.nogl = ''
+        })
+      }, 0))
     }
-    const early = () => (store.landing ?? 0) > 0.5 && !asked && ((asked = true), window.requestIdleCallback ? requestIdleCallback(start, { timeout: 400 }) : setTimeout(start, 100))
-    const onLoad = () => reduced() && (later = setTimeout(start, 0)) // reduced motion: the landing holds still, so nothing to wait for
+    const player = document.getElementById('two')
+    const overPlayer = () => {
+      const rect = player?.getBoundingClientRect()
+      return rect && rect.top <= 0 && rect.bottom >= innerHeight
+    }
+    const early = () => {
+      if (asked || (store.landing ?? 0) <= 0.5 || overPlayer()) return
+      asked = true
+      if (window.requestIdleCallback) requestIdleCallback(start, { timeout: 400 })
+      else setTimeout(start, 100)
+    }
     addEventListener('scroll', early, { passive: true })
     addEventListener('novel:warm', start)
-    if (document.readyState === 'complete') onLoad()
-    else addEventListener('load', onLoad, { once: true })
+    if (document.querySelector('#loader.done')) ready()
+    else addEventListener('novel:landing-ready', ready, { once: true })
 
-    const boot = () => createCinema(canvas.current, { mobile }).then(async w => {
-      if (!alive) return
+    const boot = () => createCinema(canvas.current, { mobile, assets }).then(w => {
+      assets = undefined
+      if (!alive) return w.renderer.dispose()
       world = w
       if (import.meta.env.DEV) window.__world = w
       since = performance.now()
       resize()
       canvas.current.style.opacity = '1'
       raf = requestAnimationFrame(loop)
-      // The films arrive after the first frame, in screening order.
-      for (const id of PROJECT_IDS) {
-        if (!alive) return
-        await world.loadFilm(id).catch(() => {})
-      }
-      // (Chapter Three is a film of its own now, film/journey.js: the 3D journey world is no longer fetched.)
     })
-    if (scrollY > innerHeight * 1.6) start() // a reload part-way down: past the landing's middle (420svh, sticky: 0.5 is 1.6 screens)
+    if (scrollY > innerHeight * 1.6 && !overPlayer()) start() // a reload part-way down: past the landing's middle (420svh, sticky: 0.5 is 1.6 screens)
 
     // Adaptive resolution: if frames run long for about a second, render at 80% of the pixel ratio
     // (never below 0.7). Long gaps (a tab switch, a paper chapter) don't count.
@@ -85,7 +104,7 @@ export default function Stage() {
     const KEYS = ['prologue', 'workIn', 'work', 'three', 'four', 'five', 'epilogue', 'epiIn']
     // A jump is a gap of more than about 330 svh of scroll: Five's P is longer, so its threshold is smaller.
     const SNAP = { five: 0.3 * five.UNIT }
-    // A ticket or contents jump moves the scroll by more than a screen in one frame: then everything snaps
+    // A box office or Contents jump moves the scroll by more than a screen in one frame: then everything snaps
     // for a moment (the store can follow the scroll a frame late), wherever the chapter's own P was.
     // dir: which way the reader travels (1 down, -1 up), so Five prepares the world they are heading into.
     // It turns only after a quarter screen the other way, so a nudge doesn't swap what is kept.
@@ -119,30 +138,19 @@ export default function Stage() {
       world.gap = gap
       glide(now)
       warmStep(now)
-      if (!store.night) {
-        // Chapter One's paper covers the canvas: once the reader pauses, draw Two's first frame unseen,
-        // so the seam back to the hall doesn't stall ~60 ms on its first draw.
-        if (!warmed && world && now - scrolled > 400) {
-          warmed = true
-          world.render(stateAt(Object.assign(Object.create(view), { workIn: 0.15, work: 0.004 }), mouse, innerWidth / innerHeight))
-        }
-        return
-      }
-      warmed = false
+      if (!store.night) return
       govern(now)
       const k = reduced() ? 0 : 0.06
       mouse.x += (store.mouse.x - mouse.x) * k
       mouse.y += (store.mouse.y - mouse.y) * k
       view.still = reduced()
       const st = stateAt(view, mouse, innerWidth / innerHeight)
-      // Make sure the reel being screened is loaded first.
       const sec = section(view)
-      if (sec === 'work') world.loadFilm(PROJECT_IDS[workSlot(view.work).i])
       // Build the next chapter's world while the reader is paused, so its seam doesn't stall mid-scroll.
       // In Three (a film that covers the stage), warm the arcade for Four (prepare skips while compiling).
       // In Four, the level on screen and the one after it (the next is built and compiled a level ahead),
       // and from its last level on, Five's first world (the pause at Four's end warms the swing, and on a
-      // desktop the dive, so neither compiles over the push-in). In Five, in this order, the world on
+      // desktop the dive, so neither compiles over Five's open). In Five, in this order, the world on
       // screen, the next in the reader's direction and, on a desktop, the one after it (the dance has too
       // many programs to compile within the final alone) and the one behind (a phone keeps GPU memory to
       // two worlds); in the epilogue, Five's last world, which plays on the screen as it rises. On a phone
@@ -190,8 +198,9 @@ export default function Stage() {
       }
       // Chapter Three is a film of its own (film/journey.js) that covers the screen. Above it as it rises (and
       // under the chapter's title) the stage holds one frame of the bare paper Chapter Two washes to, then rests.
-      if (sec !== 'three') {
+      if (sec !== 'three' && sec !== 'work') {
         world.render(st)
+        store.drawnSection = sec
         paperHeld = false
       } else if (!paperHeld) {
         world.render(stateAt(Object.assign(Object.create(view), { three: 0, work: 0.9995 }), mouse, innerWidth / innerHeight))
@@ -203,6 +212,7 @@ export default function Stage() {
       if (wait !== waiting && reel.current) (waiting = wait), (reel.current.style.opacity = wait ? '1' : '0')
       lens.copy(LENS).project(world.camera)
       store.lens = [(lens.x * 0.5 + 0.5) * 100, (0.5 - lens.y * 0.5) * 100]
+      if (sec === 'five') placeWords()
       store.takeover = { flood: st.flood, sweep: st.sweep }
       store.camDist = world.camera.position.distanceTo(LENS)
     }
@@ -213,7 +223,7 @@ export default function Stage() {
     // (the world on screen, the next, on a desktop the one after it and the one behind; in Four the first one or two, in the epilogue the last one or two)
     // is released, one per paused frame (in Five also per calm scrolling frame), the furthest behind the
     // reader first, and prepared again on approach exactly as the first time; a box office jump asks for
-    // its worlds first ('novel:warm'), and they are kept for a while after. Once inside Five's screen, and
+    // its worlds first ('novel:warm'), and they are kept for a while after. Once Five's first scene is up, and
     // in the epilogue, the journey and Four's worlds are released too (nothing draws them there); earlier
     // chapters keep whatever is resident.
     const KEEP = mobile ? { four: [five.FIRST], epilogue: [five.LAST] } : { four: [five.FIRST, five.LEVELS[1].name], epilogue: [five.LAST, five.LEVELS[five.LEVELS.length - 2].name] }
@@ -225,7 +235,7 @@ export default function Stage() {
       for (const req of requests) req.worlds.forEach(n => keep.add(n))
       for (const [n, until] of pinned) if (until > now) keep.add(n)
       const drop = n => !keep.has(n) && world.isWarm(n) && world.release(n)
-      // Not in the push-in: Four's last world is still fading off the cinema's screen there.
+      // Not in Five's open: Four's last world is still fading off the cinema's screen there.
       if (sec === 'epilogue' || (sec === 'five' && view.five >= five.LEVELS[0].walk[0])) for (const n of OLD) if (drop(n)) return false
       // A phone lets the journey go once the arcade is behind (~120 MB): Three prepares it again on the way back.
       if (mobile && sec === 'four' && levelAt(view.four).i > 0 && drop('journey')) return false
@@ -236,7 +246,7 @@ export default function Stage() {
     let tidy = null // Five, scrolling: the world and direction evict() last found nothing to release in
 
     // The warm-up contract (the box office): window 'novel:warm' with detail { worlds: [names] } prepares
-    // them in order, a step a frame whether or not the reader is paused (the booth is a still overlay),
+    // them in order, a step a frame whether or not the reader is paused,
     // then 'novel:warmed' goes out with the same detail; at once if they are all warm already.
     const requests = []
     const onWarm = e => {
@@ -247,7 +257,7 @@ export default function Stage() {
     const warmStep = now => {
       if (!world || !requests.length) return
       const req = requests[0]
-      // A world that never warms (its models failed to load) gives up after 6 s, so it can't hold every later ticket.
+      // A world that never warms (its models failed to load) gives up after 6 s, so it can't hold every later request.
       const cold = now - req.t0 < 6000 && req.worlds.find(n => !world.isWarm(n) && (n in world.debug.built || KNOWN.has(n)))
       if (cold) return void world.prepare(cold)
       requests.shift()
@@ -258,16 +268,34 @@ export default function Stage() {
     const KNOWN = new Set(['journey', ...LEVELS.map(l => l.name), ...five.LEVELS.map(l => l.name)])
     addEventListener('novel:warm', onWarm)
 
-    let scrolled = 0, warmed = false, idleAsk = false, heldAt = 0, waiting = false
+    // Chapter Five's words sit on and under the cinema's screen (ChapterFive.jsx, #five-screen): where the screen
+    // is in the frame, in px, written only when it has moved by half a pixel.
+    let wordsAt = ''
+    const placeWords = () => {
+      const el = document.getElementById('five-screen')
+      if (!el) return
+      // In the canvas's own box (h-svh), not the window's: a phone's innerHeight is taller than that once its URL bar has gone.
+      const [l, t, w, h] = world.screenRect(), px = v => `${Math.round(v * 2) / 2}px`, W = canvas.current.clientWidth, H = canvas.current.clientHeight
+      const at = [l * W, t * H, w * W, h * H].map(px).join(' ')
+      if (at === wordsAt && el.style.getPropertyValue('--sw')) return
+      wordsAt = at
+      const [x, y, sw, sh] = at.split(' ')
+      el.style.setProperty('--sx', x)
+      el.style.setProperty('--sy', y)
+      el.style.setProperty('--sw', sw)
+      el.style.setProperty('--sh', sh)
+    }
+
+    let scrolled = 0, idleAsk = false, heldAt = 0, waiting = false
     const onScroll = () => { scrolled = performance.now() }
     addEventListener('scroll', onScroll, { passive: true })
     addEventListener('resize', resize)
     return () => {
       alive = false
-      clearTimeout(later)
+      if (idle !== undefined) window.cancelIdleCallback?.(idle)
       removeEventListener('scroll', early)
       removeEventListener('novel:warm', start)
-      removeEventListener('load', onLoad)
+      removeEventListener('novel:landing-ready', ready)
       cancelAnimationFrame(raf)
       removeEventListener('scroll', onScroll)
       removeEventListener('novel:warm', onWarm)
@@ -281,7 +309,7 @@ export default function Stage() {
       <canvas ref={canvas} className="fixed inset-0 h-svh w-screen opacity-0 transition-opacity duration-[1500ms]" aria-hidden="true" />
       {/* Shown over a held cover (world.held): the white cloud or laser flare is a reel still loading, not a blank page. */}
       <p ref={reel} aria-hidden="true" className="kicker pointer-events-none fixed bottom-[max(96px,14svh)] left-1/2 z-[2] -translate-x-1/2 rounded-sm bg-[rgb(6_10_20/0.82)] px-4 py-2 whitespace-nowrap text-white opacity-0 motion-safe:transition-opacity motion-safe:duration-300">
-        Loading reel…
+        Loading…
       </p>
     </>
   )

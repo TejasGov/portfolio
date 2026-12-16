@@ -6,6 +6,7 @@ import { SPREADS, src } from './collage'
 import { ALL_ROLES, CONTACT } from '../content'
 import { SUMMARY } from '@/data/aboutData'
 import { Jump } from '../Book'
+import { portraitPrint } from '../scroll/portrait'
 
 // Intrinsic sizes, so each photo reserves its box before it decodes (and decodes off the main thread).
 const SIZE = {
@@ -16,9 +17,10 @@ const SIZE = {
   'sangam-t': [1440, 973], 'srk2-s': [611, 640], 'sunflower-s': [1004, 942], 'tejas-t': [1026, 1266], 'thornhill-t': [1100, 839],
   'wc2011-t': [1070, 726],
 }
-const photo = name => ({ src: src(name), width: SIZE[name]?.[0], height: SIZE[name]?.[1], decoding: 'async', draggable: 'false' })
-/** Decode a spread's photos ahead of time, so none decodes on the frame it scrolls in. */
-const decodeAll = root => root?.querySelectorAll('img').forEach(img => img.decode().catch(() => {}))
+// Lazy: the scrapbook is eight screens down, so its 25 photos stay off the first load (decodeAll below fetches a spread ahead of its turn).
+const photo = name => ({ src: src(name), width: SIZE[name]?.[0], height: SIZE[name]?.[1], loading: 'lazy', decoding: 'async', draggable: 'false' })
+/** Fetch and decode a spread's photos ahead of time, so none loads or decodes on the frame it scrolls in. */
+const decodeAll = root => root?.querySelectorAll('img').forEach(img => ((img.loading = 'eager'), img.decode().catch(() => {})))
 
 /* ------------------------------------------------------------- doodles */
 
@@ -70,6 +72,7 @@ function AboutCard({ style }) {
     <div className="piece about" data-in="about" style={style}>
       <figure className="about-photo">
         <img {...photo('tejas-t')} alt="Tejas Govind" />
+        <canvas hidden aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full motion-reduce:hidden" />
         <span className="tape" style={{ left: '50%', top: '-3%', rotate: '-4deg' }} />
       </figure>
       <div className="about-body">
@@ -255,21 +258,22 @@ export default function ChapterOne({ spreads = SPREADS }) {
   const ref = useRef(null)
   const strip = useRef(null)
   usePaper(ref)
-  useRunningHead(ref, 'Chapter One · About me', { start: 'top 75%' }) // as its paper covers the prologue (Prologue.jsx ends there)
+  useRunningHead(ref, 'About', { start: 'top 75%' }) // as its paper covers the prologue (Prologue.jsx ends there)
 
   useLayoutEffect(() => {
     if (reducedMotion()) return undefined
     const spreadEls = strip.current.querySelectorAll('.spread')
-    // The first two spreads decode now and again as the prologue nears its end; each later one as the
-    // spread before it scrolls in.
+    // The first two spreads load and decode as the prologue passes its middle (not on first load: the photos are lazy);
+    // each later one as the spread before it scrolls in.
     const early = () => [0, 1].forEach(i => decodeAll(spreadEls[i]))
-    early()
     let primed = false
-    let letters // the title-letter drop, played when the gate opens
+    let letters, disposePrint
     const sticky = strip.current.parentElement
     const onStore = (key, v) => {
       if (key !== 'prologue') return
-      if (v > 0.5 && !primed) { primed = true; early() }
+      // A direct jump to a film skips the scrapbook in one frame. Its photos
+      // must not compete with the destination's models and textures.
+      if (v > 0.5 && !primed && ref.current.getBoundingClientRect().bottom > 0) { primed = true; early() }
       // Gate: nothing of One floats over the dark hall; it shows once the takeover paper covers the screen.
       const a = Math.min(1, Math.max(0, (v - 0.85) / 0.04))
       sticky.style.opacity = a
@@ -349,12 +353,17 @@ export default function ChapterOne({ spreads = SPREADS }) {
 
       spreadEls.forEach((spread, i) => {
         const items = spread.querySelectorAll(':scope > .piece')
-        const onEnter = () => decodeAll(spreadEls[i + 1])
+        const onEnter = () => {
+          if (section.getBoundingClientRect().bottom > 0) decodeAll(spreadEls[i + 1])
+        }
+        const onEnterBack = () => {
+          if (section.getBoundingClientRect().top < innerHeight) decodeAll(spreadEls[i - 1])
+        }
         const tl = gsap.timeline({
           scrollTrigger: i === 0
             // Prologue ~.83 to ~.93: the notes are written by ~.9 and the About card is whole before One sticks.
             ? { trigger: section, start: 'top 80%', end: 'top 55%', scrub: 0.8, onEnter }
-            : { trigger: spread, containerAnimation: move, start: 'left 88%', end: 'left 20%', scrub: 0.8, onEnter },
+            : { trigger: spread, containerAnimation: move, start: 'left 88%', end: 'left 20%', scrub: 0.8, onEnter, onEnterBack },
         })
         // The sheet is laid down first, from its own edge, like a hand sliding a page into the book.
         const sheet = spread.querySelector(':scope > .sheet')
@@ -382,7 +391,8 @@ export default function ChapterOne({ spreads = SPREADS }) {
             else tl.from(letters, { opacity: 0, duration: 0.3, ease: 'steps(4)', stagger: { each: 0.07, from: 'random' } }, at) // marquee: bulbs flicking on
           } else if (kind === 'poster') tl.from(it, { yPercent: 40, opacity: 0, duration: 0.6, ease: 'expo.out' }, at)
           else if (kind === 'about') {
-            tl.from(it, { y: 120, rotation: -4, opacity: 0, duration: 0.5, ease: 'expo.out' }, 0)
+            tl.from(it, { opacity: 0, duration: 0.26, ease: 'sine.out' }, 0)
+            disposePrint = portraitPrint(it.querySelector('.about-photo'), tl)
             tl.fromTo(it.querySelectorAll('[data-line]'), { clipPath: 'inset(-20% 100% -20% -2%)' }, { clipPath: 'inset(-20% -2% -20% -2%)', duration: 0.3, ease: 'none', stagger: 0.07 }, 0.2)
           } else if (kind === 'note') tl.fromTo(it, { clipPath: 'inset(-60% 100% -60% -15%)' }, { clipPath: 'inset(-60% -15% -60% -15%)', duration: 0.45, ease: 'none' }, at + 0.25) // written on, left to right
           else if (kind === 'stamp') tl.from(it, { scale: 2.2, opacity: 0, rotation: '+=18', duration: 0.3, ease: 'back.out(3)' }, at + 0.3)
@@ -439,6 +449,7 @@ export default function ChapterOne({ spreads = SPREADS }) {
       store.listeners.delete(onStore)
       sticky.style.opacity = sticky.style.visibility = ''
       ctx.revert()
+      disposePrint?.()
     }
   }, [])
 

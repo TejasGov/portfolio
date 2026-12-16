@@ -12,26 +12,33 @@ export default function Takeover() {
   const grain = useRef(null)
 
   useEffect(() => {
-    const sweep = createPixelSweep(px.current, { origin: [0.5, 0.45] })
-    const t0 = performance.now()
-    let raf
+    const sweep = createPixelSweep(px.current)
+    let raf, lastF, lastS, lastX, lastY
     const tick = () => {
       raf = requestAnimationFrame(tick)
-      const { flood: f = 0, sweep: s = 0 } = store.takeover ?? {}
+      const { flood: amount = 0, sweep: progress = 0 } = store.takeover ?? {}
       // Once a paper chapter covers the screen the overlay has done its job.
-      const show = store.night ? 1 : 0
+      const f = store.night ? amount : 0, s = store.night ? progress : 0
+      sweep.draw(s)
+      const x = store.lens?.[0] ?? 50, y = store.lens?.[1] ?? 45
+      if (lastF === f && lastS === s && (!f || (lastX === x && lastY === y))) return
+      lastF = f
+      lastS = s
+      lastX = x
+      lastY = y
       const el = flood.current
-      el.style.opacity = (f * show).toFixed(3)
+      el.style.opacity = f.toFixed(3)
       if (f > 0) {
-        const [x, y] = store.lens ?? [50, 45]
         const r = 10 + 160 * f
         el.style.background = `radial-gradient(circle at ${x}% ${y}%, #ffffff 0, #dce9ff ${r * 0.18}vmax, rgb(120 170 255 / ${0.95 * f}) ${r * 0.55}vmax, rgb(36 86 230 / ${0.9 * f}) ${r * 0.85}vmax, rgb(20 50 160 / 0) ${r}vmax)`
       }
-      sweep.draw(show ? s : 0, (performance.now() - t0) / 1000)
-      grain.current.style.opacity = (show * s).toFixed(3)
+      grain.current.style.opacity = s.toFixed(3)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      sweep.dispose()
+    }
   }, [])
 
   return (
