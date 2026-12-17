@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My setup</title>
+<link rel="icon" href="/favicon.svg">
+<!-- Figure engine: Colorfigures by April Zhu (MIT), built on ISO-GLOW (April Zhu, MIT) and iso-figure (Tolga Cohce, MIT);
+     the see-through views follow the method of Anatomy by Ryan (MIT). Source: src/novel/tech/setup.figure.html -->
+<style id="site">
+  :root{--paper:#efe8da;--ink:#17140f;--muted:#6b6457;--rule:rgb(23 20 15 / .22);--stamp:#c8361e;
+    --mono:"Geist Mono Variable",ui-monospace,SFMono-Regular,Menlo,monospace;--sans:"Archivo Variable","Arial Nova",Arial,sans-serif}
+  html,html body{background:transparent;background-image:none;height:auto;min-height:0}
+  html body{font-family:var(--mono);font-synthesis:none;padding:0 0 4px;color:var(--ink)}
+  body > header,.ctl:has(#wb),.ctl:has(#pals),.ctl label{display:none!important}
+  html body .stage,html body .controls,html body .made-with,html body #fig{max-width:none}
+  html body #fig{margin:0}
+  #fig [data-id]{cursor:pointer}
+  html body .controls{display:flex;border-top:0;padding-top:6px;gap:8px}
+  html body .made-with{margin-top:-28px;height:28px;line-height:28px;pointer-events:none;font-size:10.5px;letter-spacing:.12em}
+  html body .made-with a{pointer-events:auto;color:var(--muted)}
+  html body button.act,html body .controls button,html body .chip{font:500 11.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
+    color:var(--ink);background:var(--paper);border:1px solid rgb(23 20 15 / .4);border-radius:0;box-shadow:none;padding:0 12px;min-height:36px;transform:none}
+  html body button.act:hover,html body .controls button:hover,html body .chip:hover{background:var(--ink);color:var(--paper)}
+  html body .vset .act[aria-pressed=true],html body .controls button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+  html body button:focus-visible,html body a:focus-visible{outline:2px solid var(--stamp);outline-offset:2px}
+  html body .chips{border:1px solid var(--ink);border-radius:0;box-shadow:none;background:var(--paper);gap:6px;max-width:min(340px,70vw)}
+  html body .chip{min-height:32px;padding:0 9px;letter-spacing:.08em;font-size:11px}
+  html body .zchip{border-radius:0;background:var(--paper);border-color:rgb(23 20 15 / .3);font-family:var(--mono)}
+  html body .zchip button{border-radius:0}
+  #fig .tag.on text{fill:#fbf6ea}
+  .panel{position:absolute;right:0;bottom:66px;z-index:3;width:min(310px,46%);background:var(--paper);border:1px solid var(--ink);padding:14px 44px 14px 16px;outline:0}
+  .panel[hidden]{display:none}
+  .panel .kick{margin:0;font:500 10.5px/1.3 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--stamp)}
+  .panel h3{margin:6px 0;font-family:var(--sans);font-stretch:112%;font-weight:560;font-size:22px;line-height:1.1}
+  .panel .desc{margin:0 0 12px;font-family:var(--sans);font-size:14.5px;line-height:1.4}
+  .panel a{font:500 11.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink);text-underline-offset:4px;display:inline-flex;align-items:center;min-height:32px}
+  .panel a:hover{color:var(--stamp)}
+  html body .panel .x{position:absolute;top:4px;right:4px;width:36px;height:36px;min-height:0;padding:0;border:0;background:transparent;font:400 20px/1 var(--sans);color:var(--ink);border-radius:0;cursor:pointer}
+  html body .panel .x:hover{background:var(--ink);color:var(--paper)}
+  /* wide: the drawing takes the whole frame and the controls sit in its four empty corners */
+  @media (min-width:561px){html{overflow:hidden}html body{position:relative;padding:0}html body #fig{height:100vh;min-height:300px}
+    html body .controls{position:absolute;left:0;bottom:4px;width:auto;padding:0;z-index:2}
+    html body .made-with{position:absolute;right:0;bottom:4px;width:auto;margin:0;height:auto;line-height:1.4;pointer-events:auto;z-index:2}
+    html body .zchip{bottom:30px;right:0}}
+  @media (max-width:560px){
+    html body{padding:0 2px 6px}
+    html body button.act,html body .controls button{min-height:44px}
+    /* the list opens in the page's flow, so the frame around the figure grows with it and nothing is cut off */
+    html body .actions,html body .stepwrap{width:100%}
+    html body .stepwrap{flex-wrap:wrap}
+    html body .chips{position:static;width:100%;max-width:none;border:0;padding:0;margin:2px 0 6px}
+    html body .stepwrap.open .chips{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    html body .chip{min-height:40px;text-align:left;white-space:normal;line-height:1.25}
+    .panel{position:relative;right:auto;bottom:auto;width:auto;margin:8px 0 4px}
+    html body .panel .x{width:44px;height:44px}
+    html body .made-with{margin-top:6px;height:auto;pointer-events:auto}
+    html body .lgd{font-family:var(--mono);font-weight:500}
+  }
+  @media (prefers-reduced-motion:reduce){#vspin{display:none}}
+</style>
+</head><body>
+<script src="core.js"></script>
+<script>
+/* =====================================================================================================================
+   MY SETUP: every item of the old OS site's "My Tech" diagram (src/data/techData.js, public/MyTech/MyTech.svg), now as
+   real 3D objects on one desk board. Same arrangement as the diagram: Apple gear on the left, the desk (monitor, keyboard,
+   mouse) in the middle, the PC build laid out on the right with dotted links to the motherboard and to the case.
+   Same look as the diagram: black, white and grey, white screens, black bezels; the only colour is the site's red, for
+   whatever is selected.
+
+   x = depth (front edge of the desk at x = BD), y = width (+y is the viewer's left), z = up. The board top is z = ZB.
+   Sizes: the diagram is not to scale (its CPU is as big as its watch), and a 4 cm chip at true scale next to a 61 cm
+   monitor would be a dot. So each object is true to its own proportions, and scaled as a group: desk gear ~0.75x,
+   hand-held gear ~1.2-1.5x, loose PC parts ~1-2.3x.
+
+   HOW EACH REAL OBJECT IS BUILT (what See-through shows; hero items only)
+   MacBook Pro 13" (M2, A2338)   aluminium unibody base + lid on a clutch hinge. In the base: logic board across the back
+       under the keyboard, M2 package under a heat spreader, one heat pipe to a fin stack at the hinge vent, one blower fan
+       (left of centre), a 58 Wh pack of six lithium-polymer cells in the front half, two speakers beside the cells,
+       the Taptic Engine at the back edge of the glass trackpad, two USB-C ports on the left wall, a headphone jack right.
+   AirPods Max   two aluminium cups hung from telescoping steel arms on a steel frame with a knit mesh canopy. Each cup:
+       40 mm dynamic driver facing the ear, neodymium ring magnet behind it, a logic board behind that. Both battery cells
+       are in the right cup; the cups talk through a cable inside the headband. Digital Crown on top of the right cup.
+   Mirrorless camera   magnesium body, lens on a bayonet mount. Light path: lens elements -> aperture -> shutter ->
+       sensor on its stabiliser frame; the main board sits behind the sensor, the rear LCD behind that; battery in the grip;
+       a small OLED and eyepiece in the viewfinder hump.
+   iPhone   glass sandwich on a metal frame: battery in the middle, logic board along one side, the rear camera cluster in a
+       top corner, Taptic Engine and speaker at the bottom, the charging coil ring on the back glass over the battery.
+   PC case (mid tower, glass side)   steel chassis: motherboard on the tray (right wall), tower CPU cooler and its fan,
+       two memory sticks, graphics card in the top slot, power supply under the shroud at the back, three intake fans
+       behind the mesh front, one exhaust fan at the back, an SSD under the graphics card.
+
+   PARTS (each sits on, or is fixed to, another)
+   laptop      base . deck . keyboard well . 79 keys . trackpad . hinge barrel . lid . bezel . display . notch |
+               logic board . M2 chip . 2 flash chips . heat pipe . fin stack . fan housing + rotor . 6 cells . 2 speakers .
+               Taptic Engine . 2 USB-C ports . headphone jack
+   headphones  2 cups . 2 cushions . 2 arms . 2 pivots . frame rails . canopy . crown . button |
+               2 drivers . 2 magnets . 2 logic boards . 2 cells . band cable
+   camera      body . top plate . grip . viewfinder hump . eyecup . hot shoe . 2 dials . shutter button . rear LCD .
+               mount ring . barrel . focus ring . front ring . front glass |
+               stabiliser frame . sensor . shutter . main board . LCD panel . battery . card . EVF panel . 5 elements . aperture
+   phone       frame . bezel . display . island | battery . logic board . chip . 3 rear cameras . front camera .
+               Taptic Engine . speaker . charging coil
+   case        4 feet . shell . mesh front . glass side . top filter . top ports . rear panel |
+               tray . shroud . power supply . motherboard . cooler tower . cooler fan . 2 memory sticks . graphics card .
+               SSD . exhaust fan . 3 intake fans
+   others      iPad (slab, bezel, display, kickstand) . watch (2 straps, case, glass, crown, side button) .
+               AirPods case (body, 2 buds, lid) . monitor (base, neck, housing, panel, bezel, display) .
+               keyboard (case, 88 keycaps) . mouse (shell in 3 bands, wheel, thumb rest) .
+               graphics card (board, edge connector, shroud, 2 fans, fins, bracket, power socket) .
+               motherboard (board, socket, 2 VRM heatsinks, I/O stack, 4 memory slots, 3 card slots, M.2 cover,
+               chipset heatsink, 24-pin socket, 2 SATA, coin cell, 6 capacitors) .
+               power supply (case, fan + guard, inlet, switch, vent, sockets) . cooler (plate, fin block, fan frame, rotor) .
+               processor (substrate, heat spreader) . SSD (board, label, edge connector) .
+               memory (2 boards, 2 heat spreaders, contacts) . microphone (base, stem, joint, body, grille)
+   ===================================================================================================================== */
+const TECH = /*TECH_DATA*/[];
+const ZB = 3, BW = 250, BD = 124, BRAD = 6;
+const BTOP = boardTop(0, 0, BD, BW, ZB, BRAD);
+const STAMP = '#c8361e';
+PALS.stamp = { l: STAMP, m: '#a82c18', d: '#3d120a' };
+const sDesk  = { l:'#e2dccb', m:'#cbc4b1', d:'#a59d8a' };
+const sWhite = { l:'#fbfaf4', m:'#e3e0d5', d:'#bbb6a7' };
+const sGraph = { l:'#8a8f97', m:'#6a6f77', d:'#45494f' };
+const sBlack = { l:'#4d4a47', m:'#353230', d:'#201e1d' };
+const sMid   = { l:'#7f8797', m:'#5f6777', d:'#3c424e' };
+const sPcb   = { l:'#dedbd0', m:'#c6c2b5', d:'#9f9b8d' };
+const sPcbD  = { l:'#46504b', m:'#303a35', d:'#1d2522' };
+const sGold  = { l:'#d9c38a', m:'#bda66d', d:'#8a7847' };
+const sCell  = { l:'#a3a7ad', m:'#84888f', d:'#5c6066' };
+const sCopper = { l:'#d7a77c', m:'#ba8a60', d:'#84603f' };
+const sGrille = { l:'#b5b8bb', m:'#94989c', d:'#6b6f73' };
+const SCREEN = '#f8f6ef', BEZEL = '#1c1a19', WELL = '#18171a';
+
+/* ---------- small helpers ---------- */
+const sAdd = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]], sMul = (a, k) => a.map(v => v*k);
+const corners = (x0, y0, z0, x1, y1, z1) => { const o = []; for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) o.push([x, y, z]); return o; };
+const boxOf = pts => [[0,1,2].map(i => Math.min(...pts.map(p => p[i]))), [0,1,2].map(i => Math.max(...pts.map(p => p[i])))];
+const item = (x0, y0, z0, x1, y1, z1, svg) => ({ box: [[x0, y0, z0], [x1, y1, z1]], svg });
+const bxi = (x0, y0, z0, x1, y1, z1, m, w = .7, sh = toneI, extra = '') => item(x0, y0, z0, x1, y1, z1, box(x0, y0, z0, x1, y1, z1, m, sh, w) + extra);
+const cyi = (x, y, z0, z1, r, m, w = .8, n = 18, extra = '') => item(x - r, y - r, z0, x + r, y + r, z1, cyl(x, y, z0, z1, r, m, toneI, w, n) + extra);
+const PLN = { x: PX, y: PY, z: PZ }, AXN = { x: [1,0,0], y: [0,1,0], z: [0,0,1] };
+// a profile swept along an axis: banded sides, the end that faces the viewer, ink
+function prism(ax, uv, a0, a1, m, w = 1, sh = toneI, capFill = null){
+  const A = on(PLN[ax](a0), uv), B = on(PLN[ax](a1), uv), n = AXN[ax], top = vis(n), cap = top ? B : A, cn = top ? n : n.map(v => -v);
+  return loft(A, B, nr => sh(nr, m)) + fill(pd(cap), capFill || sh(cn, m)) + ink(pd(cap), w*.7) + hullInk([...A, ...B], w);
+}
+const prismPts = (ax, uv, a0, a1) => [...on(PLN[ax](a0), uv), ...on(PLN[ax](a1), uv)];
+const pri = (ax, uv, a0, a1, m, w, sh, extra = '') => ({ box: boxOf(prismPts(ax, uv, a0, a1)), svg: prism(ax, uv, a0, a1, m, w, sh) + extra });
+// a rounded slab in any plane: c = centre of its front face, U across, V up the face; it is t thick, going back
+function plate(c, U, V, w, h, t, r, m, wi = 1, sh = toneI){
+  const N = norm(cross(U, V)), at = (a, b, e = 0) => [0,1,2].map(i => c[i] + U[i]*a + V[i]*b + N[i]*e);
+  const A = rrUV(-w/2, -h/2, w/2, h/2, r).map(([a, b]) => at(a, b)), B = A.map(p => sAdd(p, sMul(N, -t))), front = vis(N);
+  const svg = loft(A, B, n => sh(n, m)) + fill(pd(front ? A : B), sh(front ? N : sMul(N, -1), m)) + ink(pd(front ? A : B), wi*.7) + hullInk([...A, ...B], wi);
+  return { A, B, N, at, front, svg, pts: [...A, ...B], rect: (a0, b0, a1, b1, r2 = 0, e = .03) => rrUV(a0, b0, a1, b1, r2, 4).map(([a, b]) => at(a, b, e)) };
+}
+const strokeP = (d, col, w, extra = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
+const lines3 = (ls, col = INK, w = .5, extra = '') => strokeP(ls.map(l => pd(l, false)).join(''), col, w, extra);
+const polys3 = (ps, col, w = 0, icol = INK) => `<path d="${ps.map(p => pd(p)).join('')}" fill="${col}"${w ? ` stroke="${icol}" stroke-width="${w}" stroke-linejoin="round"` : ''}/>`;
+const flatZ = (z, uv, col, w = .5) => fill(pd(on(PZ(z), uv)), col) + (w ? ink(pd(on(PZ(z), uv)), w) : '');
+// a round wire or rail of true radius r (drawn as a stroke, so it bends smoothly)
+const tube = (pts, r, col, ow = 1.5) => { const d = pd(pts, false), cap = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  return `<path d="${d}" ${cap} stroke="${INK}" style="stroke-width:${f(2.4*r + ow*INK_K)}"/><path d="${d}" ${cap} stroke="${col}" style="stroke-width:${f(2.4*r)}"/>`; };
+// a fan seen face-on in any plane (map: [u,v] -> 3D): well, swept blades, hub
+function fanFace(map, cu, cv, r, nb, well, blade, hubc, a0 = 0){
+  const circ = (rr, n = 22) => ellUV(cu, cv, rr, rr, n).map(map), q = (rr, a) => map([cu + rr*Math.cos(a), cv + rr*Math.sin(a)]);
+  let d = '';
+  for (let i = 0; i < nb; i++){ const a = a0 + i/nb*2*Math.PI, sw = 5.2/nb;
+    d += pd([q(r*.28, a), q(r*.62, a + sw*.12), q(r*.92, a + sw*.42), q(r*.92, a + sw*.9), q(r*.62, a + sw*.66), q(r*.28, a + sw*.5)]); }
+  return fill(pd(circ(r)), well) + `<path d="${d}" fill="${blade}"/>` + fill(pd(circ(r*.3, 12)), hubc) + ink(pd(circ(r*.3, 12)), .45) + ink(pd(circ(r)), .7);
+}
+// text lying flat on a horizontal face, read from the front of the desk
+const txZ = (x, y, z, str, size, col = INK, weight = 700) => { const o = P(x, y, z);
+  return `<text transform="${txM(o, Dv(0,-1,0), Dv(1,0,0))}" font-size="${size}" fill="${col}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-weight="${weight}" letter-spacing=".04em">${str}</text>`; };
+// see-through for one object: its shell as a ghost, its working parts over it
+const ghost = (shell, mech, k) => k > 0 ? `<g opacity="${f(1 - .64*k)}">${shell}</g><g opacity="${f(k)}">${mech}</g>` : shell;
+// rows of "code" on a screen (plate face coords)
+const codeLines = (pl, w, h, rows, x0 = 2.2, top = 2.4, gap = 1.5) => { const ls = [], hot = [];
+  for (let i = 0; i < rows; i++){ const b = h/2 - top - i*gap, ind = [0, 1.6, 3.2, 3.2, 1.6, 0, 1.6, 3.2, 1.6, 0][i % 10], len = [.34, .5, .28, .42, .2, .46, .3, .38, .24, .16][i % 10]*w;
+    (i % 5 === 1 ? hot : ls).push([pl.at(w/2 - x0 - ind, b, .04), pl.at(w/2 - x0 - ind - len, b, .04)]); }   // U points to the viewer's left, so +a is the left margin
+  return lines3(ls, '#a9a498', .55) + lines3(hot, '#55514b', .55); };
+
+/* =====================================================================================================================
+   THE OBJECTS. Each returns { box, svg, sh:[point sets for its cast shadow], tagAt, parts:[labels for see-through] }.
+   ===================================================================================================================== */
+
+/* ---------- MacBook Pro ---------- */
+function mkLaptop(st, k){
+  const x0 = 57.5, x1 = 86.5, y0 = 181, y1 = 223, cy = 202, z0 = ZB + .25, z1 = ZB + 1.65, m = sMid;
+  const zt = z1 + .02, R = (xa, ya, xb, yb, r = .4) => on(PZ(zt), rrUV(xa, ya, xb, yb, r, 3));
+  // deck: keyboard well with its keys, trackpad
+  const kx0 = x0 + 3.2, kx1 = x0 + 15.2, ky0 = y0 + 3.4, ky1 = y1 - 3.4, rp = (kx1 - kx0)/6, cp = (ky1 - ky0)/14, keys = [];
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 14; c++){ if (r === 5 && c > 4 && c < 9) continue;
+    keys.push(on(PZ(zt + .01), rectUV(kx0 + r*rp + .22, ky1 - (c + 1)*cp + .22, kx0 + (r + 1)*rp - .22, ky1 - c*cp - .22))); }
+  keys.push(on(PZ(zt + .01), rectUV(kx0 + 5*rp + .22, ky1 - 9*cp + .22, kx0 + 6*rp - .22, ky1 - 4*cp - .22)));
+  const deck = fill(pd(R(kx0 - .3, ky0 - .3, kx1 + .3, ky1 + .3, .6)), '#232120') + polys3(keys, '#4a4744')
+    + fill(pd(R(x1 - 11.4, cy - 8.6, x1 - 1.3, cy + 8.6, .7)), mix(m.l, '#ffffff', .14)) + ink(pd(R(x1 - 11.4, cy - 8.6, x1 - 1.3, cy + 8.6, .7)), .5);
+  const baseUV = rrUV(x0, y0, x1, y1, 1.8), shell = prism('z', baseUV, z0, z1, m, 1.8) + deck;
+  // lid, open 108 degrees
+  const tl = 18*Math.PI/180, V = [-Math.sin(tl), 0, Math.cos(tl)], LH = 28.4, hx = x0 + 1.3, hz = z1 + .15;
+  const lid = plate([hx + V[0]*LH/2, cy, hz + V[2]*LH/2], [0,1,0], V, 42, LH, .7, 1.7, m, 1.8);
+  let lidS = lid.svg;
+  if (lid.front) lidS += fill(pd(lid.rect(-20.75, -13.9, 20.75, 13.95, 1.5)), BEZEL) + fill(pd(lid.rect(-20.1, -13.0, 20.1, 13.3, 1)), SCREEN)
+    + fill(pd(lid.rect(-2.3, 12.35, 2.3, 13.32, .3, .04)), BEZEL) + codeLines(lid, 40.2, 26.3, 13, 2.4, 2.6, 1.75);
+  else lidS += ink(pd(rrUV(-2, -2, 2, 2, 1.9, 5).map(([a, b]) => lid.at(a, b, -.72)).map(p => p)), .5);
+  const hinge = prism('y', ellUV(x0 + .95, z1 + .1, .8, .8, 12), y0 + 6, y1 - 6, sBlack, .8);
+  // inside the base
+  let mech = '';
+  if (k > 0){ const a = z0 + .12, p = [];
+    p.push(bxi(x0 + 2.2, cy - 13.5, a, x0 + 9.6, cy + 9.5, a + .22, sPcbD, .6, toneI,
+      polys3([on(PZ(a + .24), rectUV(x0 + 3, cy - 12.4, x0 + 5.2, cy - 9.6)), on(PZ(a + .24), rectUV(x0 + 6, cy - 12.4, x0 + 8.2, cy - 9.6))], '#17181a', .3)
+      + lines3([[[x0 + 8.9, cy - 13, a + .24], [x0 + 8.9, cy + 9, a + .24]], [[x0 + 2.8, cy - 8.4, a + .24], [x0 + 8.6, cy - 8.4, a + .24]]], '#7f9186', .3)));
+    p.push(bxi(x0 + 4.2, cy - 4.2, a + .22, x0 + 7.9, cy + 1.6, a + .62, METAL, .6));                                   // M2 under its spreader
+    p.push(bxi(x0 + 2.5, cy - 2.6, a + .62, x0 + 3.6, cy + 12.2, a + .86, sCopper, .5));                                // heat pipe
+    p.push(bxi(x0 + 3.6, cy - 2.6, a + .62, x0 + 6.2, cy - 1.4, a + .86, sCopper, .5));
+    p.push(bxi(x0 + 1.1, cy + 12.2, a, x0 + 2.4, cy + 19.2, a + .9, METAL, .5, toneI,
+      lines3(Array.from({ length: 9 }, (_, i) => [[x0 + 1.1, cy + 12.9 + i*.7, a + .92], [x0 + 2.4, cy + 12.9 + i*.7, a + .92]]), INK, .3)));   // fin stack at the vent
+    p.push(cyi(x0 + 6.3, cy + 15.6, a, a + .8, 3.5, sBlack, .7, 24, fanFace(PZ(a + .82), x0 + 6.3, cy + 15.6, 3, 11, WELL, '#8d9198', '#c6ccce', (st.spin || 0))));
+    const cells = [[x0 + 12.9, cy + .4, x0 + 19.9, cy + 9.6], [x0 + 20.3, cy + .4, x1 - 1.3, cy + 9.6], [x0 + 12.9, cy - 9.6, x0 + 19.9, cy - .4], [x0 + 20.3, cy - 9.6, x1 - 1.3, cy - .4],
+      [x0 + 18, cy + 10.1, x1 - 1.3, cy + 19.6], [x0 + 18, cy - 19.6, x1 - 1.3, cy - 10.1]];
+    for (const [xa, ya, xb, yb] of cells) p.push(bxi(xa, ya, a, xb, yb, a + .85, sCell, .6, toneI,
+      lines3([[[xa + .7, ya + .8, a + .87], [xa + .7, yb - .8, a + .87]]], '#f3f1e9', .5)));
+    for (const s of [1, -1]){ const ya = cy + s*10.1, yb = cy + s*19.6;                                                 // speakers beside the cells
+      p.push(bxi(x0 + 10.6, Math.min(ya, yb), a, x0 + 17.4, Math.max(ya, yb), a + .8, sBlack, .6, toneI,
+        lines3(Array.from({ length: 5 }, (_, i) => [[x0 + 11.6 + i*1.2, Math.min(ya, yb) + 1.2, a + .82], [x0 + 11.6 + i*1.2, Math.max(ya, yb) - 1.2, a + .82]]), '#8d9198', .3))); }
+    p.push(bxi(x0 + 10.4, cy - 4.6, a, x0 + 12.3, cy + 4.6, a + .7, METAL, .5));                                        // Taptic Engine
+    p.push(bxi(x0 + 3, y1 - 1.9, a + .1, x0 + 4.6, y1 - .5, a + .75, METAL, .5));
+    p.push(bxi(x0 + 5.6, y1 - 1.9, a + .1, x0 + 7.2, y1 - .5, a + .75, METAL, .5));
+    p.push(bxi(x0 + 3.2, y0 + .5, a + .1, x0 + 4.4, y0 + 1.7, a + .75, METAL, .5));
+    mech = byDepth(p); }
+  const base = ghost(shell, mech, k);
+  const svg = lid.front ? lidS + hinge + base : base + hinge + lidS;
+  const zm = z0 + .9;
+  return { box: boxOf([...corners(x0, y0, ZB, x1, y1, z1), ...lid.pts]), svg, sh: [corners(x0 + .5, y0 + .5, ZB, x1 - .5, y1 - .5, z1), lid.pts], tagAt: lid.at(0, LH/2, 0),
+    parts: [{ at: [x0 + 6, cy - 6, zm], text: 'LOGIC BOARD', o: [72, -16] }, { at: [x0 + 6, cy - 1.3, zm], text: 'M2 CHIP' }, { at: [x0 + 3, cy + 8, zm], text: 'HEAT PIPE' },
+      { at: [x0 + 6.3, cy + 15.6, zm], text: 'FAN' }, { at: [x0 + 22, cy - 5, zm], text: 'BATTERY CELLS', o: [84, -4] }, { at: [x0 + 14, cy - 15, zm], text: 'SPEAKER' },
+      { at: [x0 + 11.3, cy + 2, zm], text: 'TAPTIC ENGINE' }, { at: [x0 + 5.2, y1 - 1.2, zm], text: 'USB-C PORTS' }] };
+}
+
+/* ---------- AirPods Max ---------- */
+function mkHeadphones(st, k){
+  const hx = 18, hy = 228, zc = ZB + 7.6, zt = ZB + 15, cupUV = rrUV(hx - 6.2, ZB + .2, hx + 6.2, zt, 5.2), cushUV = rrUV(hx - 5.6, ZB + .8, hx + 5.6, zt - .6, 4.7);
+  const parts = [], sh = [];
+  for (const s of [1, -1]){                                           // s = 1: left cup (viewer's left), -1: right cup
+    const ya = hy + s*8.2, yb = hy + s*12.2, yc = hy + s*5.7, lo = Math.min, hi = Math.max;
+    const outer = vis([0, s, 0]);                                     // do we see this cup's outside?
+    let shell = prism('y', cupUV, lo(ya, yb), hi(ya, yb), METAL, 1.8, tone);
+    let cush = prism('y', cushUV, lo(yc, ya), hi(yc, ya), sWhite, 1.2);
+    if (!outer) cush += fill(pd(on(PY(yc - s*.03), rrUV(hx - 3.6, ZB + 2.8, hx + 3.6, zt - 2.6, 3.2))), '#55514b') + ink(pd(on(PY(yc - s*.03), rrUV(hx - 3.6, ZB + 2.8, hx + 3.6, zt - 2.6, 3.2))), .5);
+    const closed = outer ? cush + shell : shell + cush;
+    let mech = '';
+    if (k > 0){ const p = [], yy = (a, b) => [lo(hy + s*a, hy + s*b), hi(hy + s*a, hy + s*b)];
+      const drv = yy(6.6, 7.9), mag = yy(7.9, 9.4), brd = yy(10.9, 11.2), cel = yy(9.6, 10.8);
+      const cone = y => [3.3, 2.2, .9].map(r => ink(pd(on(PY(y), ellUV(hx, zc, r, r, 20))), .4)).join('');
+      p.push({ box: [[hx - 3.5, drv[0], zc - 3.5], [hx + 3.5, drv[1], zc + 3.5]], svg: prism('y', ellUV(hx, zc, 3.5, 3.5, 24), drv[0], drv[1], sGrille, .8) + (outer ? '' : cone(hy + s*6.57)) });
+      p.push({ box: [[hx - 1.9, mag[0], zc - 1.9], [hx + 1.9, mag[1], zc + 1.9]], svg: prism('y', ellUV(hx, zc, 1.9, 1.9, 18), mag[0], mag[1], sGraph, .7) });
+      if (s < 0){ p.push(bxi(hx - 4.7, cel[0], zc - 5, hx - .3, cel[1], zc + 1.4, sCell, .6)); p.push(bxi(hx + .3, cel[0], zc - 5, hx + 4.7, cel[1], zc + 1.4, sCell, .6));
+        p.push(bxi(hx - 3.6, brd[0], zc + 2, hx + 3.6, brd[1], zc + 5.6, sPcbD, .5)); }
+      else p.push(bxi(hx - 2.6, brd[0], zc - .4, hx + 2.6, brd[1], zc + 5.4, sPcbD, .5, toneI,
+        outer ? polys3([on(PY(hy + 11.23), rectUV(hx - 1.3, zc + 1.4, hx + 1.3, zc + 4))], '#17181a', .3) : ''));
+      mech = byDepth(p); }
+    parts.push({ box: [[hx - 6.2, lo(yc, yb), ZB], [hx + 6.2, hi(yc, yb), zt]], svg: ghost(closed, mech, k) });
+    sh.push(corners(hx - 4.6, lo(yc, yb), ZB, hx + 4.6, hi(yc, yb), zt - 2));
+  }
+  // frame: two rails over the head that join at each arm; canopy between them; arms down to the cup pivots
+  const RY = 10.2, zb = ZB + 20.4, RZ = 9.2, arc = t => [hy + RY*Math.cos(t), zb + RZ*Math.sin(t)], NSEG = 26;
+  const xo = t => 2.6*Math.min(1, Math.sin(t)/Math.sin(.5));
+  const rail = sgn => Array.from({ length: NSEG + 1 }, (_, i) => { const t = Math.PI*i/NSEG, [y, z] = arc(t); return [hx + sgn*xo(t), y, z]; });
+  const segs = [];
+  for (let i = 3; i < NSEG - 3; i++){ const t0 = Math.PI*i/NSEG, t1 = Math.PI*(i + 1)/NSEG, [ya, za] = arc(t0), [yb, zb2] = arc(t1), tm = (t0 + t1)/2;
+    const n = norm([0, Math.cos(tm)/RY, Math.sin(tm)/RZ]), up = vis(n), q = [[hx - xo(t0)*.92, ya, za], [hx + xo(t0)*.92, ya, za], [hx + xo(t1)*.92, yb, zb2], [hx - xo(t1)*.92, yb, zb2]];
+    segs.push({ at: avg(q), svg: face(pd(q), up ? toneI(n, sWhite) : sWhite.d) }); }
+  let band = '';
+  for (const s of [1, -1]) band += tube([[hx, hy + s*10.2, zt + .3], [hx, hy + s*10.2, zb]], .55, METAL.l) + cyl(hx, hy + s*10.2, zt, zt + .7, 1.3, METAL, toneI, .8, 14);
+  const farRail = vis([1,0,0]) ? -1 : 1;
+  band += tube(rail(farRail), .42, METAL.m) + byDepth(segs) + tube(rail(-farRail), .42, METAL.l);
+  if (k > 0) band += `<g opacity="${f(k)}">${tube(Array.from({ length: NSEG + 1 }, (_, i) => { const [y, z] = arc(Math.PI*i/NSEG); return [hx, y, z - .5]; }), .22, '#3a3632', 1)}</g>`;
+  band += cyl(hx + 2.6, hy - 10.2, zt - .2, zt + .8, .95, METAL, toneI, .7, 12) + box(hx - 4.2, hy - 10.9, zt - .5, hx - 1.4, hy - 9.5, zt + .25, METAL, toneI, .5);
+  parts.push({ box: [[hx - 3, hy - 11, zt], [hx + 3, hy + 11, zb + RZ + .5]], svg: band });
+  sh.push(rail(1).concat(rail(-1)).filter((_, i) => i % 2 === 0));
+  return { box: [[hx - 6.2, hy - 12.2, ZB], [hx + 6.2, hy + 12.2, zb + RZ + .5]], svg: byDepth(parts), sh, tagAt: [hx, hy, zb + RZ],
+    parts: [{ at: [hx, hy + 7.2, zc + 2.4], text: 'DRIVER', o: [-50, 0] }, { at: [hx, hy + 8.7, zc - 1.2], text: 'MAGNET' }, { at: [hx + 2, hy + 11, zc + 3], text: 'LOGIC BOARD' },
+      { at: [hx + 2.5, hy - 10.2, zc - 2], text: 'BATTERY CELLS', o: [-30, -66] }, { at: [hx, hy + RY*Math.cos(1.1), zb + RZ*Math.sin(1.1) - .5], text: 'BAND CABLE', o: [-62, 0] },
+      { at: [hx + 2.6, hy - 10.2, zt + .8], text: 'DIGITAL CROWN' }] };
+}
+
+/* ---------- mirrorless camera ---------- */
+function mkCamera(st, k){
+  const cy = 198, x0 = 104, x1 = 109.5, zb = ZB + .1, zs = ZB + 8.6, ly = cy - .8, lz = ZB + 4.9, p = [];
+  const fr = vis([1,0,0]), bk = vis([-1,0,0]);
+  // body, with the rear LCD and buttons on its back
+  let body = prism('z', rrUV(x0, cy - 7.8, x1, cy + 7.8, 1.2), zb, zs, sBlack, 1.8, tone);
+  if (bk){ const B = PX(x0 - .03); body += fill(pd(on(B, rrUV(cy - 6.6, ZB + 1.5, cy + 2.6, ZB + 7.3, .4))), '#111113') + fill(pd(on(B, rectUV(cy - 6.2, ZB + 1.9, cy + 2.2, ZB + 6.9))), '#3b4046')
+      + ink(pd(on(B, rrUV(cy - 6.6, ZB + 1.5, cy + 2.6, ZB + 7.3, .4))), .5) + [[4.6, 6.3], [6.2, 5], [4.6, 3.4], [6.2, 2.2]].map(([a, b]) => fill(pd(on(B, ellUV(cy + a, ZB + b, .55, .55, 10))), '#5a5754') + ink(pd(on(B, ellUV(cy + a, ZB + b, .55, .55, 10))), .35)).join(''); }
+  let bodyMech = '';
+  if (k > 0){ const q = [];
+    q.push(bxi(x0 + .25, cy - 6.4, ZB + 1.7, x0 + .55, cy + 2.4, ZB + 7.1, sGrille, .5));                                 // LCD panel
+    q.push(bxi(x0 + 1.5, cy - 6.6, ZB + 1.4, x0 + 1.8, cy + 3.2, ZB + 7.6, sPcbD, .5, toneI,
+      bk ? polys3([on(PX(x0 + 1.47), rectUV(cy - 3, ZB + 3.4, cy - .4, ZB + 6))], '#17181a', .3) : ''));                 // main board
+    q.push(bxi(x0 + 3.5, ly - 3.3, lz - 2.5, x0 + 3.9, ly + 3.3, lz + 2.5, METAL, .5));                                   // stabiliser frame
+    q.push(bxi(x0 + 3.9, ly - 2.25, lz - 1.5, x0 + 4.15, ly + 2.25, lz + 1.5, matOf('#6f9a94'), .5));                     // sensor
+    q.push(bxi(x0 + 4.7, ly - 2.9, lz - 2.1, x0 + 5, ly + 2.9, lz + 2.1, sBlack, .5, toneI,
+      fr ? lines3([-.9, 0, .9].map(d => [[x0 + 5.02, ly - 2.5, lz + d], [x0 + 5.02, ly + 2.5, lz + d]]), '#9a9ea3', .35) : ''));   // shutter blades
+    q.push(bxi(x0 + 1.4, cy + 5.2, ZB + 3.6, x0 + 3.2, cy + 7.2, ZB + 7.4, METAL, .5));                                   // card
+    bodyMech = byDepth(q); }
+  p.push({ box: [[x0, cy - 7.8, zb], [x1, cy + 7.8, zs]], svg: ghost(body, bodyMech, k) });
+  // grip with the battery in it
+  const grip = prism('z', rrUV(x1, cy + 4.1, x1 + 2.9, cy + 7.8, 1.3), zb, zs + .3, sBlack, 1.4, tone);
+  const gripMech = k > 0 ? box(x1 + .3, cy + 4.6, ZB + .6, x1 + 2.4, cy + 7.3, ZB + 6.6, sCell, toneI, .5) : '';
+  p.push({ box: [[x1, cy + 4.1, zb], [x1 + 2.9, cy + 7.8, zs + .3]], svg: ghost(grip, gripMech, k) });
+  // top plate, viewfinder hump, eyecup, hot shoe, dials, shutter button
+  const top = prism('z', rrUV(x0, cy - 7.8, x1, cy + 7.8, 1.2), zs, zs + 1, METAL, 1.2, tone);
+  let hump = prism('z', rrUV(x0 + .6, cy - 2.7, x1, cy + 2.7, .9), zs + 1, zs + 3.4, METAL, 1.2, tone) + box(x0 + 1.7, cy - 1.2, zs + 3.4, x0 + 4.6, cy + 1.2, zs + 3.7, sGraph, toneI, .5);
+  const evf = k > 0 ? box(x0 + 1.1, cy - 1.7, zs + 1.3, x0 + 2.1, cy + 1.7, zs + 3, sGrille, toneI, .5) + box(x0 + 2.5, cy - 1.3, zs + 1.5, x0 + 2.8, cy + 1.3, zs + 2.8, matOf('#6f9a94'), toneI, .4) : '';
+  const dial = (x, y, r, h) => cyl(x, y, zs + 1, zs + 1 + h, r, METAL, toneI, .7, 16) + lines3(Array.from({ length: 16 }, (_, i) => { const a = i/16*2*Math.PI, c = Math.cos(a), s = Math.sin(a);
+    return vis([c, s, 0]) ? [[x + r*c, y + r*s, zs + 1.1], [x + r*c, y + r*s, zs + .9 + h]] : null; }).filter(Boolean), INK, .25);
+  const eyecup = box(x0 - .8, cy - 2, zs + .9, x0 + .6, cy + 2, zs + 3.1, sBlack, toneI, .6);
+  const topS = (bk ? '' : eyecup) + ghost(top + hump, evf, k) + dial(x0 + 2.6, cy - 5.5, 1.5, 1.2) + dial(x0 + 2.2, cy + 5.6, 1.2, .9) + (bk ? eyecup : '');
+  p.push({ box: [[x0 - .8, cy - 7.8, zs], [x1, cy + 7.8, zs + 3.7]], svg: topS });
+  p.push(cyi(x1 + 1.5, cy + 6, zs + .3, zs + .9, .95, METAL, .6, 12));
+  // lens: mount ring, barrel, focus ring, front ring; glass in the front
+  const ring = (xa, xb, r, m, w, extra = '') => ({ box: [[xa, ly - r, lz - r], [xb, ly + r, lz + r]], svg: prism('x', ellUV(ly, lz, r, r, 26), xa, xb, m, w, tone) + extra });
+  const knurl = (xa, xb, r) => lines3(Array.from({ length: 30 }, (_, i) => { const a = i/30*2*Math.PI, c = Math.cos(a), s = Math.sin(a);
+    return vis([0, c, s]) ? [[xa + .2, ly + r*c, lz + r*s], [xb - .2, ly + r*c, lz + r*s]] : null; }).filter(Boolean), '#8a8782', .25);
+  const FX = x1 + 8.6, G = PX(FX + .03), disc = (r, c) => fill(pd(on(G, ellUV(ly, lz, r, r, 26))), c);
+  const glass = fr ? disc(3.3, '#141316') + disc(2.75, '#27323b') + disc(1.5, '#0f1418') + ink(pd(on(G, ellUV(ly, lz, 2.75, 2.75, 26))), .45)
+    + strokeP(pd(on(G, arcUV(ly, lz, 2.2, 100, 160, 6)), false), '#ffffff', .6, 'opacity=".5"') + strokeP(pd(on(G, arcUV(ly, lz, 1, 290, 340, 4)), false), '#ffffff', .4, 'opacity=".35"') : '';
+  const lensShell = [ring(x1, x1 + .7, 3.55, METAL, .9), ring(x1 + .7, x1 + 5.2, 3.75, sBlack, 1.5), ring(x1 + 5.2, x1 + 7.5, 3.95, sBlack, 1.3, knurl(x1 + 5.2, x1 + 7.5, 3.95)),
+    ring(x1 + 7.5, FX, 3.8, sBlack, 1.3, glass)];
+  let lensMech = '';
+  if (k > 0){ const el = (xa, t, r) => ({ box: [[xa, ly - r, lz - r], [xa + t, ly + r, lz + r]], svg: prism('x', ellUV(ly, lz, r, r, 22), xa, xa + t, CLEAR, .6) });
+    const hex = fr || bk ? fill(pd(on(PX(x1 + (fr ? 4.47 : 4.13)), ellUV(ly, lz, 1.25, 1.25, 6))), '#efe8da') + ink(pd(on(PX(x1 + (fr ? 4.47 : 4.13)), ellUV(ly, lz, 1.25, 1.25, 6))), .35) : '';
+    lensMech = byDepth([el(x1 + 1.3, .5, 2.1), el(x1 + 2.7, .45, 1.9), el(x1 + 5.3, .5, 2.4), el(x1 + 6.6, .5, 2.8), el(x1 + 7.7, .6, 3.2),
+      { box: [[x1 + 4.15, ly - 2.7, lz - 2.7], [x1 + 4.45, ly + 2.7, lz + 2.7]], svg: prism('x', ellUV(ly, lz, 2.7, 2.7, 22), x1 + 4.15, x1 + 4.45, sBlack, .6) + hex }]); }
+  p.push({ box: [[x1, ly - 3.95, lz - 3.95], [FX, ly + 3.95, lz + 3.95]], svg: ghost(byDepth(lensShell), lensMech, k) });
+  return { box: [[x0 - .8, cy - 7.8, ZB], [FX, cy + 7.8, zs + 3.7]], svg: byDepth(p), tagAt: [x0 + 3, cy, zs + 3.7],
+    sh: [corners(x0, cy - 7.4, ZB, x1, cy + 7.4, zs + 1), corners(x0 + .6, cy - 2.6, ZB, x1, cy + 2.6, zs + 3.4), corners(x1, ly - 3, lz - 3.4, FX, ly + 3, lz + 3.4), corners(x1, cy + 4.4, ZB, x1 + 2.7, cy + 7.6, zs)],
+    parts: [{ at: [x0 + 4, ly - 1.4, lz + .8], text: 'SENSOR', o: [-40, 26] }, { at: [x0 + 4.85, ly + 2.4, lz + 1.6], text: 'SHUTTER' }, { at: [x0 + 1.65, cy - 5.6, ZB + 6.6], text: 'MAIN BOARD' },
+      { at: [x1 + 1.4, cy + 6, ZB + 4], text: 'BATTERY' }, { at: [x0 + 1.6, cy, zs + 2.6], text: 'VIEWFINDER' }, { at: [x1 + 4.3, ly, lz + 2.6], text: 'APERTURE' },
+      { at: [x1 + 6.9, ly, lz + 2.7], text: 'LENS ELEMENTS', o: [62, 2] }] };
+}
+
+/* ---------- iPhone ---------- */
+function mkPhone(st, k){
+  const x0 = 46.8, x1 = 69.2, cy = 240, y0 = cy - 5.4, y1 = cy + 5.4, z0 = ZB + .05, z1 = ZB + 1.25, zt = z1 + .02;
+  const R = (xa, ya, xb, yb, r) => on(PZ(zt), rrUV(xa, ya, xb, yb, r, 4));
+  const shell = prism('z', rrUV(x0, y0, x1, y1, 1.9), z0, z1, sGraph, 1.5) + fill(pd(R(x0 + .22, y0 + .22, x1 - .22, y1 - .22, 1.7)), BEZEL)
+    + fill(pd(R(x0 + .62, y0 + .62, x1 - .62, y1 - .62, 1.35)), SCREEN) + fill(pd(on(PZ(zt + .01), rrUV(x0 + 1.5, cy - 1.5, x0 + 2.45, cy + 1.5, .47, 4))), BEZEL)
+    + lines3([[[x1 - 1.3, cy - 1.7, zt + .01], [x1 - 1.3, cy + 1.7, zt + .01]]], '#8d897f', .5);
+  let mech = '';
+  if (k > 0){ const a = z0 + .12, p = [], ring = (r, w, c) => strokeP(pd(on(PZ(a + .88), ellUV(x0 + 12.6, cy - 1.1, r, r, 24))), c, w);
+    p.push(bxi(x0 + 7.4, cy - 4.5, a, x1 - 3.5, cy + 2.3, a + .85, sCell, .6, toneI, ring(2.9, .5, sCopper.m) + ring(2.3, .5, sCopper.m) + ring(1.7, .5, sCopper.m)));
+    p.push(bxi(x0 + 6.9, cy + 2.8, a, x1 - 3.5, cy + 4.7, a + .3, sPcbD, .5, toneI));
+    p.push(bxi(x0 + 9, cy + 3, a + .3, x0 + 11.8, cy + 4.5, a + .7, METAL, .5));
+    p.push(bxi(x0 + 1.1, cy - .3, a, x0 + 6.6, cy + 4.7, a + .5, sBlack, .5));
+    for (const [dx, dy] of [[2.4, 1.1], [5.1, 1.1], [3.75, 3.5]]) p.push(cyi(x0 + dx, cy + dy, a + .5, a + .95, 1.05, sGraph, .5, 14, fill(pd(on(PZ(a + .97), ellUV(x0 + dx, cy + dy, .55, .55, 10))), '#27323b')));
+    p.push(bxi(x0 + 1.1, cy - 4.5, a, x0 + 2.6, cy - 1, a + .6, METAL, .5));
+    p.push(bxi(x1 - 3.1, cy - 4.5, a, x1 - 1.2, cy - .5, a + .7, METAL, .5));
+    p.push(bxi(x1 - 3.1, cy + .1, a, x1 - 1.2, cy + 4.6, a + .7, sBlack, .5));
+    mech = byDepth(p); }
+  const zm = z0 + 1;
+  return { box: [[x0, y0, ZB], [x1, y1, z1]], svg: ghost(shell, mech, k), sh: [corners(x0 + .6, y0 + .6, ZB, x1 - .6, y1 - .6, z1)], tagAt: [x0 + 6, cy, z1],
+    parts: [{ at: [x0 + 15.5, cy - 3.4, zm], text: 'BATTERY', o: [-58, 12] }, { at: [x0 + 14, cy + 3.8, zm], text: 'LOGIC BOARD' }, { at: [x0 + 3.75, cy + 3.5, zm], text: 'CAMERAS', o: [-52, -4] },
+      { at: [x1 - 2.1, cy - 2.5, zm], text: 'TAPTIC ENGINE' }, { at: [x0 + 12.6, cy + 1.2, zm], text: 'CHARGING COIL' }, { at: [x1 - 2.1, cy + 2.4, zm], text: 'SPEAKER' }] };
+}
+
+/* ---------- iPad Air on a kickstand ---------- */
+function mkIpad(){
+  const cy = 186, fx = 16, tl = 20*Math.PI/180, V = [-Math.sin(tl), 0, Math.cos(tl)], H = 20.5, W = 28.5;
+  const pl = plate([fx + V[0]*H/2, cy, ZB + .15 + V[2]*H/2], [0,1,0], V, W, H, .75, 1.5, METAL, 1.6);
+  let s = pl.svg;
+  if (pl.front) s += fill(pd(pl.rect(-W/2 + .25, -H/2 + .25, W/2 - .25, H/2 - .25, 1.3)), BEZEL) + fill(pd(pl.rect(-W/2 + 1.15, -H/2 + 1.15, W/2 - 1.15, H/2 - 1.15, .7)), SCREEN)
+    + lines3([[pl.at(-3, -H/2 + 1.9, .04), pl.at(3, -H/2 + 1.9, .04)]], '#8d897f', .5);
+  else s += fill(pd(ellUV(W/2 - 3, H/2 - 3, 1.1, 1.1, 12).map(([a, b]) => pl.at(a, b, -.78))), '#2b2927') + ink(pd(ellUV(W/2 - 3, H/2 - 3, 1.1, 1.1, 12).map(([a, b]) => pl.at(a, b, -.78))), .4);
+  // kickstand: from two thirds up the back, down to the desk behind
+  const top = pl.at(0, H*.16, -.75), foot = [top[0] - 6.4, cy, ZB + .1], d = sub(top, foot), len = Math.hypot(...d);
+  const st = plate([(top[0] + foot[0])/2, cy, (top[2] + foot[2])/2], [0,1,0], norm(d), 9, len, .5, .8, METAL, 1);
+  const parts = [{ box: boxOf(pl.pts), at: avg(pl.pts), svg: s }, { box: boxOf(st.pts), at: avg(st.pts), svg: st.svg }];
+  return { box: boxOf([...pl.pts, ...st.pts]), svg: parts.sort((a, b) => depthOf(a.at) - depthOf(b.at)).map(q => q.svg).join(''), sh: [pl.pts, st.pts], tagAt: pl.at(0, H/2, 0) };
+}
+
+/* ---------- Apple Watch ---------- */
+function mkWatch(){
+  const wx = 92, wy = 236, z0 = ZB + .05, p = [];
+  for (const s of [-1, 1]){ const xa = wx + s*3.8, xb = wx + s*13.5; p.push(pri('z', rrUV(Math.min(xa, xb), wy - 2.7, Math.max(xa, xb), wy + 2.7, 1.2), z0, z0 + .6, sWhite, 1)); }
+  const zt = ZB + 2.75, R = (i, r) => on(PZ(zt + .02), rrUV(wx - 4.7 + i, wy - 4.2 + i, wx + 4.7 - i, wy + 4.2 - i, r, 4));
+  p.push(pri('z', rrUV(wx - 4.7, wy - 4.2, wx + 4.7, wy + 4.2, 2), z0, zt, METAL, 1.4, toneI, fill(pd(R(.45, 1.6)), BEZEL) + fill(pd(R(.95, 1.2)), SCREEN)));
+  p.push({ box: [[wx - 2.3, wy - 5.1, ZB + .5], [wx - .1, wy - 4.2, ZB + 2.5]], svg: prism('y', ellUV(wx - 1.2, ZB + 1.5, 1, 1, 12), wy - 5.1, wy - 4.2, METAL, .7) });
+  p.push(bxi(wx + 1, wy - 4.6, ZB + 1, wx + 3.2, wy - 4.2, ZB + 2, METAL, .5));
+  return { box: [[wx - 13.5, wy - 5.1, ZB], [wx + 13.5, wy + 4.2, zt]], svg: byDepth(p), sh: [corners(wx - 13, wy - 2.4, ZB, wx + 13, wy + 2.4, ZB + .6), corners(wx - 4.2, wy - 3.8, ZB, wx + 4.2, wy + 3.8, zt)], tagAt: [wx, wy, zt] };
+}
+
+/* ---------- AirPods Pro in their open case ---------- */
+function mkEarbuds(){
+  const ex = 62, ey = 166, zt = ZB + 6.2, p = [];
+  let top = '';
+  for (const s of [1, -1]) top += fill(pd(on(PZ(zt + .02), ellUV(ex, ey + s*2.7, 1.75, 1.9, 14))), sWhite.d) + cyl(ex, ey + s*2.7, zt, zt + 1.5, 1.4, sWhite, toneI, .8, 14)
+    + fill(pd(on(PZ(zt + 1.52), ellUV(ex - .2, ey + s*2.7, .6, .75, 10))), '#3a3734');
+  let body = prism('z', rrUV(ex - 2.2, ey - 6, ex + 2.2, ey + 6, 2.15), ZB + .05, zt, sWhite, 1.5);
+  if (vis([1,0,0])) body += fill(pd(on(PX(ex + 2.22), ellUV(ey, ZB + 4.5, .3, .3, 8))), '#43c25c') + ink(pd(on(PX(ex + 2.22), ellUV(ey, ZB + 4.5, .3, .3, 8))), .25);
+  p.push({ box: [[ex - 2.2, ey - 6, ZB], [ex + 2.2, ey + 6, zt + 1.6]], svg: body + top });
+  const tl = 12*Math.PI/180, V = [-Math.sin(tl), 0, Math.cos(tl)], lid = plate([ex - 2.25 + V[0]*2.2, ey, zt + .1 + V[2]*2.2], [0,1,0], V, 12, 4.4, 2.5, 2.1, sWhite, 1.3);
+  const lidS = lid.svg + (lid.front ? fill(pd(lid.rect(-5.3, -1.5, 5.3, 1.5, 1.4)), sWhite.d) + ink(pd(lid.rect(-5.3, -1.5, 5.3, 1.5, 1.4)), .4) : '');
+  const svg = lid.front ? lidS + byDepth(p) : byDepth(p) + lidS;
+  return { box: boxOf([...corners(ex - 2.2, ey - 6, ZB, ex + 2.2, ey + 6, zt), ...lid.pts]), svg, sh: [corners(ex - 1.6, ey - 5.4, ZB, ex + 1.6, ey + 5.4, zt), lid.pts], tagAt: [ex - 3, ey, zt + 4.4] };
+}
+
+/* ---------- monitor ---------- */
+function mkMonitor(){
+  const mx = 22, my = 136, p = [], W = 46, H = 28.6, zc = ZB + 24.3;
+  p.push(pri('z', rrUV(mx - 8, my - 10.5, mx + 8, my + 10.5, 2), ZB + .05, ZB + .95, sBlack, 1.4, tone));
+  p.push(bxi(mx - 4.5, my - 2.3, ZB + .95, mx - 2.9, my + 2.3, ZB + 27, sBlack, .9, tone));
+  const back = vis([-1,0,0]);
+  p.push(bxi(mx - 2.9, my - 13, ZB + 15.5, mx - .7, my + 13, ZB + 33.5, sBlack, .9, tone,
+    back ? lines3(Array.from({ length: 7 }, (_, i) => [[mx - 2.93, my - 10, ZB + 30.2 + i*.4], [mx - 2.93, my + 10, ZB + 30.2 + i*.4]]), '#6b6865', .3)
+      + polys3([-6, -3.4, -.8, 2.6].map(a => on(PX(mx - 2.93), rectUV(my + a, ZB + 16.6, my + a + 1.7, ZB + 17.5))), '#111113', .3, '#6b6865') : ''));
+  const pl = plate([mx + .7, my, zc], [0,1,0], [0,0,1], W, H, 1.4, 1.1, sBlack, 2, tone);
+  let s = pl.svg;
+  if (pl.front) s += fill(pd(pl.rect(-W/2 + .9, -H/2 + 2.3, W/2 - .9, H/2 - .9, .3)), SCREEN) + codeLines(pl, W - 1.8, H - 3.2, 14, 2.6, 2.2, 1.7)
+    + fill(pd(ellUV(-W/2 + 2.2, -H/2 + 1.15, .28, .28, 8).map(([a, b]) => pl.at(a, b, .04))), '#43c25c');
+  p.push({ box: [[mx - .7, my - W/2, zc - H/2], [mx + .7, my + W/2, zc + H/2]], svg: s });
+  return { box: [[mx - 8, my - W/2, ZB], [mx + 8, my + W/2, zc + H/2]], svg: byDepth(p), tagAt: [mx, my, zc + H/2],
+    sh: [corners(mx - 7.4, my - 9.8, ZB, mx + 7.4, my + 9.8, ZB + .95), corners(mx - 4.5, my - 2.3, ZB, mx - 2.9, my + 2.3, ZB + 16), corners(mx - 2.9, my - W/2, zc - H/2, mx + .7, my + W/2, zc + H/2)] };
+}
+
+/* ---------- mechanical keyboard, 75% ---------- */
+const KB_ROWS = [Array(16).fill(1), [...Array(13).fill(1), 2, 1], [1.5, ...Array(12).fill(1), 1.5, 1], [1.75, ...Array(11).fill(1), 2.25, 1], [2.25, ...Array(10).fill(1), 1.75, 1, 1], [1.25, 1.25, 1.25, 6.25, 1, 1, 1, 1, 1, 1]];
+function mkKeyboard(){
+  const kx = 102, ky = 104, zc = ZB + 1.9, zk = ZB + 2.95, u = 2.42, rp = 2.25, g = .2, m = sWhite;
+  let s = prism('z', rrUV(kx - 7.4, ky - 20.3, kx + 7.4, ky + 20.3, 1.4), ZB + .15, zc, sWhite, 1.8) + fill(pd(on(PZ(zc + .02), rrUV(kx - 6.95, ky - 19.6, kx + 6.95, ky + 19.6, .5))), '#55514b');
+  const tops = [], sx = [], sy = [], fx = vis([1,0,0]), fy = vis([0,1,0]);
+  KB_ROWS.forEach((row, r) => { let a = 0; for (const w of row){
+    const xa = kx - 6.75 + r*rp + g, xb = kx - 6.75 + (r + 1)*rp - g, yb = ky + 19.36 - a*u - g, ya = ky + 19.36 - (a + w)*u + g; a += w;
+    tops.push(on(PZ(zk), rrUV(xa, ya, xb, yb, .3, 2)));
+    const xs = fx ? xb : xa, ys = fy ? yb : ya;
+    sx.push([[xs, ya, zc], [xs, yb, zc], [xs, yb, zk], [xs, ya, zk]]); sy.push([[xa, ys, zc], [xb, ys, zc], [xb, ys, zk], [xa, ys, zk]]); } });
+  s += polys3(sx, toneI(fx ? [1,0,0] : [-1,0,0], m)) + polys3(sy, toneI(fy ? [0,1,0] : [0,-1,0], m)) + polys3(tops, m.l, .4);
+  return { box: [[kx - 7.4, ky - 20.3, ZB], [kx + 7.4, ky + 20.3, zk]], svg: s, sh: [corners(kx - 7, ky - 19.9, ZB, kx + 7, ky + 19.9, zk)], tagAt: [kx - 4, ky, zk] };
+}
+
+/* ---------- mouse ---------- */
+function mkMouse(){
+  const qx = 112, qy = 38, m = sWhite;
+  const R = [on(PZ(ZB + .25), rrUV(qx - 9, qy - 5, qx + 9, qy + 5, 4.6)), on(PZ(ZB + 2.2), rrUV(qx - 8.7, qy - 4.9, qx + 8.9, qy + 4.9, 4.6)),
+    on(PZ(ZB + 3.7), rrUV(qx - 6.4, qy - 3.8, qx + 7, qy + 3.8, 3.6)), on(PZ(ZB + 4.4), rrUV(qx - 2.6, qy - 2.3, qx + 4.6, qy + 2.3, 2.2))];
+  let s = prism('z', rrUV(qx - 4.5, qy + 3.6, qx + 5.5, qy + 6.6, 1.2), ZB + .1, ZB + 1.1, sGrille, 1);
+  s += loft(R[0], R[1], n => toneI(n, sGraph)) + loft(R[1], R[2], n => toneI(n, m)) + loft(R[2], R[3], n => toneI(n, m)) + fill(pd(R[3]), m.l);
+  s += ink(pd(R[1]), .5) + ink(pd(R[2]), .4) + ink(pd(R[3]), .3) + hullInk([...R[0], ...R[1], ...R[2], ...R[3]], 1.7);
+  if (vis([0,1,0])) s += polys3([[-3.4, -.6], [-.2, 2.6]].map(([a, b]) => [[qx + a, qy + 4.95, ZB + 1], [qx + b, qy + 4.95, ZB + 1], [qx + b, qy + 4.92, ZB + 1.9], [qx + a, qy + 4.92, ZB + 1.9]]), '#efece2', .3);
+  s += lines3([[[qx - 8.7, qy, ZB + 2.2], [qx - 6.4, qy, ZB + 3.7], [qx - 2.6, qy, ZB + 4.4]], [[qx - 2.6, qy - 2.3, ZB + 4.4], [qx - 1.4, qy - 3.8, ZB + 3.7], [qx - 1.2, qy - 4.9, ZB + 2.2]], [[qx - 2.6, qy + 2.3, ZB + 4.4], [qx - 1.4, qy + 3.8, ZB + 3.7], [qx - 1.2, qy + 4.9, ZB + 2.2]]], INK, .5);
+  s += prism('y', ellUV(qx - 5.6, ZB + 3.5, .75, .75, 12), qy - .4, qy + .4, sGraph, .5);
+  return { box: [[qx - 9, qy - 5, ZB], [qx + 9, qy + 6.6, ZB + 4.5]], svg: s, sh: [corners(qx - 8, qy - 4.4, ZB, qx + 8, qy + 4.4, ZB + 3.6)], tagAt: [qx, qy, ZB + 4.4] };
+}
+
+/* ---------- graphics card, lying fans up ---------- */
+function mkGpu(){
+  const x0 = 34, x1 = 46, y0 = 84.5, y1 = 111.5, zs = ZB + 4.3, p = [];
+  p.push(bxi(x0 + .3, y0, ZB + .1, x1 + .5, y1 - .5, ZB + .45, sPcbD, .6));
+  p.push(bxi(x1 + .5, 93, ZB + .1, x1 + 1.7, 105, ZB + .45, sGold, .5, toneI, lines3(Array.from({ length: 14 }, (_, i) => [[x1 + .6, 93.6 + i*.83, ZB + .47], [x1 + 1.6, 93.6 + i*.83, ZB + .47]]), sGold.d, .25)));
+  const Z = PZ(zs + .02);
+  const topS = [91.6, 104.6].map((yy, i) => fanFace(Z, 40, yy, 4.9, 9, WELL, '#f4f2ea', '#f4f2ea', i*.35)).join('')
+    + lines3([-1.35, -.45, .45, 1.35].map(d => [[x0 + 2.2, 98.1 + d, zs + .02], [x1 - 2.2, 98.1 + d, zs + .02]]), '#f4f2ea', .55)
+    + lines3([[[x0 + .9, y0 + 1.6, zs + .02], [x0 + .9, y1 - 2, zs + .02]], [[x1 - .9, y0 + 1.6, zs + .02], [x1 - .9, y1 - 2, zs + .02]]], '#8a8782', .3);
+  p.push(pri('z', rrUV(x0, y0 + .4, x1, y1 - .5, 1.2), ZB + .45, zs, sBlack, 1.7, tone, topS));
+  p.push(bxi(x0 - .6, y1 - .5, ZB + .1, x1 + .4, y1, ZB + 5, METAL, .8, toneI,
+    vis([0,1,0]) ? polys3([[35, 1.2, 38, 2.2], [39, 1.2, 42, 2.2], [43, 1.2, 45.4, 2.2], [35, 3, 45.4, 3.9]].map(([a, b, c, d]) => on(PY(y1 + .02), rectUV(a, ZB + b, c, ZB + d))), '#2b2927', .3) : ''));
+  p.push(bxi(x0 + .2, y0 + 3, zs, x0 + 1.5, y0 + 6.4, zs + .7, sBlack, .5));
+  return { box: [[x0 - .6, y0, ZB], [x1 + 1.7, y1, ZB + 5]], svg: byDepth(p), sh: [corners(x0, y0 + .6, ZB, x1, y1, zs)], tagAt: [40, 98, zs] };
+}
+
+/* ---------- motherboard (ATX, lying flat: rear ports at the back left) ---------- */
+function mkBoard(){
+  const x0 = 36.5, x1 = 63.5, y0 = 41.5, y1 = 74.5, z = ZB + .45, p = [], T = PZ(z + .02);
+  const traces = lines3([[[40.8, 54], [48.5, 54], [50, 52.5], [53.8, 52.5]], [[48.2, 62], [51.5, 62]], [[54.2, 55], [57, 55], [58, 53]], [[44, 44], [44, 50]], [[61, 44], [61, 72]], [[52, 44.5], [52, 54]], [[38, 45], [38, 53]]]
+    .map(l => l.map(([a, b]) => [a, b, z + .02])), '#aaa69a', .35);
+  const holes = [[37.6, 42.6], [37.6, 73.4], [62.4, 42.6], [62.4, 73.4], [50, 42.6], [50, 73.4]].map(([a, b]) => fill(pd(on(T, ellUV(a, b, .5, .5, 8))), '#8d897f') + ink(pd(on(T, ellUV(a, b, .5, .5, 8))), .3)).join('');
+  p.push(pri('z', rrUV(x0, y0, x1, y1, .5, 2), ZB + .1, z, sPcb, 1.5, toneI, traces + holes
+    + lines3(Array.from({ length: 9 }, (_, i) => [[62.6, 46 + i*.9, z + .02], [62.6, 46.4 + i*.9, z + .02]]), INK, .5)));
+  for (const [ya, yb, h] of [[71.2, 74, 3.2], [68.3, 70.9, 2.3], [65.4, 68, 3.2]]) p.push(bxi(36.8, ya, z, 40.3, yb, z + h, METAL, .6));                       // rear port stack
+  const fins = (xa, ya, xb, yb, h, alongX) => bxi(xa, ya, z, xb, yb, z + h, sGraph, .6, toneI, lines3(Array.from({ length: Math.floor(((alongX ? xb - xa : yb - ya) - .6)/.9) }, (_, i) =>
+    alongX ? [[xa + .8 + i*.9, ya, z + h + .02], [xa + .8 + i*.9, yb, z + h + .02]] : [[xa, ya + .8 + i*.9, z + h + .02], [xb, ya + .8 + i*.9, z + h + .02]]), '#3a3d42', .3));
+  p.push(fins(37.4, 54.2, 39.6, 62.6, 2.2, false)); p.push(fins(41.6, 63, 49.4, 65, 2.2, true));                                                             // VRM heatsinks
+  p.push(bxi(41.5, 55.5, z, 47.5, 61.5, z + .7, METAL, .6, toneI, fill(pd(on(PZ(z + .72), rectUV(42.4, 56.4, 46.6, 60.6))), '#efece2') + ink(pd(on(PZ(z + .72), rectUV(42.4, 56.4, 46.6, 60.6))), .35)
+    + lines3([[[41.3, 55.3, z + .74], [47.9, 55.3, z + .74]]], INK, .6)));                                                                                  // socket and its lever
+  for (const ya of [50.3, 48.9, 47.5, 46.1]) p.push(bxi(38.5, ya, z, 53.5, ya + .75, z + .9, sBlack, .5, toneI,
+    polys3([on(PZ(z + .92), rectUV(38.5, ya, 39.3, ya + .75)), on(PZ(z + .92), rectUV(52.7, ya, 53.5, ya + .75))], '#efece2', .25)));                      // memory slots
+  p.push(bxi(42, 42, z, 48, 43.2, z + 1.4, sWhite, .5));                                                                                                    // 24-pin socket
+  p.push(bxi(52.6, 55.5, z, 53.6, 72.5, z + .9, sBlack, .5)); p.push(bxi(59.2, 55.5, z, 60.2, 72.5, z + .9, sBlack, .5)); p.push(bxi(56, 66, z, 57, 72.5, z + .9, sBlack, .5));
+  p.push(bxi(49.7, 55.8, z, 51.7, 66, z + .5, sGraph, .5));                                                                                                // M.2 cover
+  p.push(pri('z', rrUV(54.6, 46, 60.6, 52.6, .8, 3), z, z + 1, sGraph, .8));                                                                                // chipset heatsink
+  p.push(bxi(55, 41.9, z, 56.8, 43.1, z + .9, sBlack, .5)); p.push(bxi(57.4, 41.9, z, 59.2, 43.1, z + .9, sBlack, .5));
+  p.push(cyi(57.6, 62, z, z + .35, 1.15, METAL, .5, 14));
+  for (const [a, b] of [[48.7, 56], [48.7, 57.4], [48.7, 58.8], [48.7, 60.2], [40.6, 52.9], [40.6, 51.6]]) p.push(cyi(a, b, z, z + .95, .42, sBlack, .4, 8, fill(pd(on(PZ(z + .97), ellUV(a, b, .26, .26, 6))), METAL.l)));
+  return { box: [[x0, y0, ZB], [x1, y1, z + 3.2]], svg: byDepth(p), sh: [corners(x0, y0, ZB, x1, y1, z), corners(36.8, 65.4, ZB, 40.3, 74, z + 3.2), corners(37.4, 54.2, ZB, 39.6, 62.6, z + 2.2)], tagAt: [39, 48, z] };
+}
+
+/* ---------- power supply ---------- */
+function mkPsu(){
+  const x0 = 4.6, x1 = 19.4, y0 = 52, y1 = 68, z0 = ZB + .2, z1 = ZB + 9.2, cx = 12, cy = 60, Z = PZ(z1 + .02);
+  let s = prism('x', rrUV(y0, z0, y1, z1, .7), x0, x1, METAL, 2, tone);
+  // fan and its wire guard on top
+  const rr = r => on(Z, ellUV(cx, cy, r, r, 26));
+  s += fanFace(Z, cx, cy, 6.2, 9, WELL, '#55514b', '#8d897f', .3) + [4.9, 3.6, 2.3].map(r => ink(pd(rr(r)), .4)).join('')
+    + lines3([0, 45, 90, 135].map(a => { const c = Math.cos(a*Math.PI/180)*6.2, d = Math.sin(a*Math.PI/180)*6.2; return [[cx - c, cy - d, z1 + .02], [cx + c, cy + d, z1 + .02]]; }), INK, .4)
+    + [[x0 + 1, y0 + 1.2], [x0 + 1, y1 - 1.2], [x1 - 1, y0 + 1.2], [x1 - 1, y1 - 1.2]].map(([a, b]) => fill(pd(on(Z, ellUV(a, b, .35, .35, 8))), '#55514b')).join('');
+  if (vis([1,0,0])){ const F = PX(x1 + .02), hc = [];
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 8; c++) hc.push(on(F, ellUV(y1 - 1.6 - c*1.05 - (r % 2)*.52, z0 + 1.6 + r*1.25, .4, .4, 6)));
+    s += polys3(hc, '#55514b') + fill(pd(on(F, rrUV(y0 + 1.2, z0 + 1.4, y0 + 5.2, z0 + 4.6, .5))), '#2b2927') + ink(pd(on(F, rrUV(y0 + 1.2, z0 + 1.4, y0 + 5.2, z0 + 4.6, .5))), .5)
+      + lines3([[[x1 + .03, y0 + 2.2, z0 + 3.5], [x1 + .03, y0 + 2.2, z0 + 2.5]], [[x1 + .03, y0 + 3.2, z0 + 3.9], [x1 + .03, y0 + 3.2, z0 + 2.9]], [[x1 + .03, y0 + 4.2, z0 + 3.5], [x1 + .03, y0 + 4.2, z0 + 2.5]]], '#c6ccce', .5)
+      + fill(pd(on(F, rrUV(y0 + 1.6, z0 + 5.6, y0 + 4.8, z0 + 7.6, .3))), '#2b2927') + ink(pd(on(F, rrUV(y0 + 1.6, z0 + 5.6, y0 + 4.8, z0 + 7.6, .3))), .5) + fill(pd(on(F, rectUV(y0 + 2, z0 + 6, y0 + 3.2, z0 + 7.2))), STAMP); }
+  if (vis([-1,0,0])){ const K = PX(x0 - .02), so = [];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) so.push(on(K, rectUV(y0 + 1.4 + c*2.8, z0 + 1.6 + r*3.4, y0 + 3.4 + c*2.8, z0 + 3.8 + r*3.4)));
+    s += polys3(so, '#2b2927', .35); }
+  if (vis([0,1,0])) s += ink(pd(on(PY(y1 + .02), rectUV(x0 + 2, z0 + 2, x1 - 2, z1 - 2))), .4) + txY(cx, y1 + .03, z0 + 3.6, '750W', 2.6, '#55514b');
+  return { box: [[x0, y0, ZB], [x1, y1, z1]], svg: s, sh: [corners(x0, y0, ZB, x1, y1, z1)], tagAt: [cx, cy, z1] };
+}
+
+/* ---------- CPU cooler: plate, fin block, fan on top ---------- */
+function mkCooler(){
+  const cx = 22, cy = 16, zh = ZB + 7.2, zf = ZB + 9.9, p = [];
+  let s = box(cx - 3.6, cy - 3.6, ZB + .05, cx + 3.6, cy + 3.6, ZB + 1, sCopper, toneI, .7);
+  const x0 = cx - 5.6, x1 = cx + 5.6, y0 = cy - 5.6, y1 = cy + 5.6, fx = vis([1,0,0]) ? x1 + .02 : x0 - .02;
+  s += box(x0, y0, ZB + 1, x1, y1, zh, METAL, tone, 1) + lines3(Array.from({ length: 13 }, (_, i) => [[fx, y0 + .8 + i*.8, ZB + 1.2], [fx, y0 + .8 + i*.8, zh - .2]]), '#8f989b', .3);
+  s += prism('z', rrUV(cx - 6, cy - 6, cx + 6, cy + 6, 1.2), zh, zf, sWhite, 1.6);
+  s += fanFace(PZ(zf + .02), cx, cy, 5.3, 7, '#f4f2ea', '#2b2927', '#2b2927', .2) + [[-5, -5], [-5, 5], [5, -5], [5, 5]].map(([a, b]) => fill(pd(on(PZ(zf + .02), ellUV(cx + a, cy + b, .4, .4, 8))), '#55514b')).join('');
+  return { box: [[cx - 6, cy - 6, ZB], [cx + 6, cy + 6, zf]], svg: s, sh: [corners(cx - 6, cy - 6, ZB, cx + 6, cy + 6, zf)], tagAt: [cx, cy, zf] };
+}
+
+/* ---------- processor ---------- */
+function mkCpu(){
+  const cx = 44, cy = 17, z1 = ZB + 1.15;
+  let s = prism('z', rrUV(cx - 4.6, cy - 4.6, cx + 4.6, cy + 4.6, .5, 2), ZB + .1, ZB + .5, matOf('#a9b0a5'), 1)
+    + polys3([[[cx + 4.4, cy + 4.4, ZB + .52], [cx + 3.2, cy + 4.4, ZB + .52], [cx + 4.4, cy + 3.2, ZB + .52]]], sGold.m)
+    + lines3(Array.from({ length: 10 }, (_, i) => -3.15 + i*.7).flatMap(d => [[[cx - 4.4, cy + d, ZB + .52], [cx - 3.8, cy + d, ZB + .52]], [[cx + 3.8, cy + d, ZB + .52], [cx + 4.4, cy + d, ZB + .52]], [[cx + d, cy - 4.4, ZB + .52], [cx + d, cy - 3.8, ZB + .52]], [[cx + d, cy + 3.8, ZB + .52], [cx + d, cy + 4.4, ZB + .52]]]), sGold.d, .3);
+  s += prism('z', rrUV(cx - 3.6, cy - 3.6, cx + 3.6, cy + 3.6, 1, 4), ZB + .5, z1, METAL, 1.2) + txZ(cx + 1, cy, z1 + .02, 'CPU', 2.7, '#55514b');
+  return { box: [[cx - 4.6, cy - 4.6, ZB], [cx + 4.6, cy + 4.6, z1]], svg: s, sh: [corners(cx - 4.4, cy - 4.4, ZB, cx + 4.4, cy + 4.4, z1)], tagAt: [cx, cy, z1] };
+}
+
+/* ---------- NVMe SSD ---------- */
+function mkSsd(){
+  const x0 = 59.6, x1 = 64.4, y0 = 91.2, y1 = 108.8, z = ZB + .38;
+  let s = prism('z', rrUV(x0, y0, x1, y1, .3, 2), ZB + .1, z, sPcbD, 1) + polys3([on(PZ(z + .02), rectUV(x0 + .2, y0, x1 - .2, y0 + 1.3))], sGold.l)
+    + lines3(Array.from({ length: 9 }, (_, i) => [[x0 + .5 + i*.47, y0, z + .03], [x0 + .5 + i*.47, y0 + 1.3, z + .03]]), sGold.d, .2)
+    + fill(pd(on(PZ(z + .02), arcUV((x0 + x1)/2, y1, .8, 180, 360, 8))), '#efe8da') + ink(pd(on(PZ(z + .02), arcUV((x0 + x1)/2, y1, .8, 180, 360, 8)), false), .4);
+  s += box(x0 + .5, y0 + 2.2, z, x1 - .5, y1 - 2.4, z + .2, sWhite, toneI, .5) + polys3([on(PZ(z + .22), rectUV(x0 + 1.1, y1 - 7.4, x1 - 1.1, y1 - 3.4))], '#2b2927')
+    + lines3([[[x0 + 1.5, y0 + 3.4, z + .22], [x0 + 1.5, y0 + 9, z + .22]], [[x0 + 2.5, y0 + 3.4, z + .22], [x0 + 2.5, y0 + 7, z + .22]]], '#55514b', .45);
+  return { box: [[x0, y0, ZB], [x1, y1, z + .2]], svg: s, sh: [corners(x0, y0, ZB, x1, y1, z)], tagAt: [(x0 + x1)/2, 100, z + .2] };
+}
+
+/* ---------- memory: two sticks ---------- */
+function mkRam(){
+  const p = [];
+  for (const [xa, ya] of [[75.6, 52], [83.4, 48.5]]){ const xb = xa + 6.6, yb = ya + 26.6, z = ZB + .4, zt = ZB + 1.3;
+    const teeth = lines3(Array.from({ length: 16 }, (_, i) => [[xa, ya + 1.5 + i*1.57, zt + .02], [xa + 1.1, ya + 1.5 + i*1.57, zt + .02]]), '#8a8782', .3);
+    const gold = polys3([on(PZ(z + .02), rectUV(xb - 1, ya + .6, xb - .1, ya + 13.6)), on(PZ(z + .02), rectUV(xb - 1, ya + 14.6, xb - .1, yb - .6))], sGold.l)
+      + lines3(Array.from({ length: 30 }, (_, i) => [[xb - 1, ya + 1 + i*.85, z + .03], [xb - .1, ya + 1 + i*.85, z + .03]]).filter((_, i) => i !== 15), sGold.d, .2);
+    p.push(bxi(xa + .2, ya, ZB + .1, xb, yb, z, sPcbD, .6, toneI, gold));
+    p.push(bxi(xa, ya + .5, z, xb - 1.3, yb - .5, zt, sBlack, .9, toneI, teeth + fill(pd(on(PZ(zt + .02), rectUV(xa + 2.2, ya + 8.5, xa + 4.2, yb - 8.5))), '#efece2') + ink(pd(on(PZ(zt + .02), rectUV(xa + 2.2, ya + 8.5, xa + 4.2, yb - 8.5))), .3)));
+  }
+  return { box: [[75.6, 48.5, ZB], [90, 78.6, ZB + 1.3]], svg: byDepth(p), sh: [corners(75.6, 52, ZB, 82.2, 78.6, ZB + 1.3), corners(83.4, 48.5, ZB, 90, 75.1, ZB + 1.3)], tagAt: [79, 65, ZB + 1.3] };
+}
+
+/* ---------- microphone ---------- */
+function mkMic(){
+  const cx = 76, cy = 43, ring = (r, z) => on(PZ(z), ellUV(cx, cy, r, r, 26));
+  let s = cyl(cx, cy, ZB + .05, ZB + 1, 5, sBlack, tone, 1.5, 28) + cyl(cx, cy, ZB + 1, ZB + 6.3, .8, sBlack, toneI, .9, 12) + cyl(cx, cy, ZB + 6.3, ZB + 7.5, 1.6, METAL, toneI, .8, 14)
+    + cyl(cx, cy, ZB + 7.5, ZB + 13.2, 3.4, sBlack, tone, 1.6, 26);
+  const g = [ring(3.4, ZB + 13.2), ring(3.4, ZB + 18.6), ring(2.7, ZB + 20.5), ring(1.3, ZB + 21.4)];
+  s += loft(g[0], g[1], n => toneI(n, sGrille)) + loft(g[1], g[2], n => toneI(n, sGrille)) + loft(g[2], g[3], n => toneI(n, sGrille)) + fill(pd(g[3]), sGrille.l) + hullInk(g.flat(), 1.6);
+  const [a0, a1] = nearHalf();
+  s += lines3([14.5, 15.8, 17.1, 18.4].map(z => on(PZ(ZB + z), arcUV(cx, cy, 3.42, a0 + 4, a1 - 4, 14))), INK, .4) + ink(pd(on(PZ(ZB + 13.2), arcUV(cx, cy, 3.42, a0, a1, 14)), false), .7);
+  if (vis([1,0,0])) s += fill(pd(on(PX(cx + 3.42), ellUV(cy, ZB + 10.2, .45, .45, 8))), '#43c25c');
+  return { box: [[cx - 5, cy - 5, ZB], [cx + 5, cy + 5, ZB + 21.4]], svg: s, tagAt: [cx + 4, cy - 3, ZB + 1],
+    sh: [ring(5, ZB + .5), [...ring(.8, ZB + 1), ...ring(.8, ZB + 7)], [...ring(3.2, ZB + 7.5), ...ring(3.2, ZB + 19), ...ring(1.3, ZB + 21.4)]] };
+}
+
+/* ---------- PC case: steel tower, mesh front, glass on the left ---------- */
+function mkCase(st, k){
+  const x0 = 60, x1 = 104, y0 = 2.5, y1 = 23.5, yc = 13, zf = ZB + 1.2, z1 = ZB + 47, m = sGraph;
+  const prof = rrUV(y0, zf, y1, z1, 1.3), A = on(PX(x0), prof), B = on(PX(x1), prof);
+  const fr = vis([1,0,0]), bk = vis([-1,0,0]), lf = vis([0,1,0]), rt = vis([0,-1,0]);
+  const dark = matOf('#3a3d42'), FANS = [ZB + 12, ZB + 23.5, ZB + 35];
+  // what is inside. full = see-through (the shroud opens up, fans show from both sides)
+  const inside = full => { const p = [];
+    p.push(bxi(x0 + .8, y0 + .7, zf + .6, x1 - 1.4, y0 + 1.1, z1 - .8, dark, .5));                                                    // motherboard tray
+    if (full){ p.push(bxi(x0 + 1.2, y0 + 2.5, zf + 1, x0 + 16, y1 - 2.5, ZB + 10.4, METAL, .7, toneI, lf ? txY(x0 + 8.6, y1 - 2.47, ZB + 4.6, '750W', 2.4, '#55514b') : ''));
+      p.push({ box: [[x0 + .8, y0 + 1.1, ZB + 10.9], [x1 - 1.4, y1 - .8, ZB + 11]], svg: shape(on(PZ(ZB + 11), rectUV(x0 + .8, y0 + 1.1, x1 - 1.4, y1 - .8)), dark.l, .5).replace('<path', '<path fill-opacity=".35"') }); }
+    else p.push(bxi(x0 + .8, y0 + 1.1, zf + .6, x1 - 1.4, y1 - .8, ZB + 11, dark, .6, toneI,
+      lines3(Array.from({ length: 8 }, (_, i) => [[x0 + 20 + i*1.4, y0 + 5, ZB + 11.02], [x0 + 20 + i*1.4, y1 - 5, ZB + 11.02]]), '#23252a', .35)));  // PSU shroud
+    p.push(bxi(x0 + 2, y0 + 1.1, ZB + 13, x0 + 28, y0 + 1.5, ZB + 44, sPcb, .6, toneI,
+      lf ? polys3([on(PY(y0 + 1.52), rrUV(x0 + 19, ZB + 15, x0 + 25, ZB + 21, .6, 3))], sGraph.m, .4) + lines3([[[x0 + 6, y0 + 1.52, ZB + 17], [x0 + 26, y0 + 1.52, ZB + 17]], [[x0 + 6, y0 + 1.52, ZB + 15.4], [x0 + 16, y0 + 1.52, ZB + 15.4]]], '#2b2927', .7) : ''));   // motherboard
+    p.push(bxi(x0 + .9, y0 + 1.5, ZB + 33, x0 + 3, y0 + 4.3, ZB + 43.5, METAL, .5));                                                    // rear ports
+    p.push(bxi(x0 + 3, y0 + 1.5, ZB + 32, x0 + 5.2, y0 + 3.6, ZB + 42.5, sGraph, .5));                                                 // VRM heatsink
+    p.push(bxi(x0 + 9.5, y0 + 1.5, ZB + 30, x0 + 18.5, y0 + 15, ZB + 41.5, METAL, .8, toneI,
+      lines3(Array.from({ length: 15 }, (_, i) => [[x0 + 9.5, y0 + 2.3 + i*.85, ZB + 41.52], [x0 + 18.5, y0 + 2.3 + i*.85, ZB + 41.52]]), '#8f989b', .3)
+      + (lf ? polys3([[11.2, 33.5], [13, 33.5], [15, 33.5], [16.8, 33.5], [11.2, 38], [13, 38], [15, 38], [16.8, 38]].map(([a, b]) => on(PY(y0 + 15.02), ellUV(x0 + a, ZB + b, .5, .5, 8))), sCopper.m, .3) : '')));   // cooler tower
+    p.push(bxi(x0 + 18.5, y0 + 2, ZB + 29.6, x0 + 21, y0 + 14.6, ZB + 41.9, sBlack, .7, toneI, fr ? fanFace(PX(x0 + 21.02), y0 + 8.3, ZB + 35.75, 5.4, 9, WELL, '#8d9198', '#c6ccce') : ''));
+    for (const a of [23, 24.6]) p.push(bxi(x0 + a, y0 + 1.5, ZB + 29, x0 + a + .7, y0 + 4.9, ZB + 43, sBlack, .5));                    // memory
+    p.push(bxi(x0 + 1.2, y0 + 1.5, ZB + 19.5, x0 + 28, y0 + 13.5, ZB + 23.6, sBlack, .9, toneI,
+      lf ? lines3([[[x0 + 3, y0 + 13.52, ZB + 21.5], [x0 + 26, y0 + 13.52, ZB + 21.5]]], '#f4f2ea', .7) : ''));                         // graphics card
+    p.push(bxi(x0 + 8, y0 + 1.5, ZB + 25.4, x0 + 16, y0 + 1.9, ZB + 27.4, sBlack, .5, toneI, lf ? polys3([on(PY(y0 + 1.92), rectUV(x0 + 9.4, ZB + 25.8, x0 + 14.6, ZB + 27))], '#efece2', .25) : ''));   // SSD
+    p.push(bxi(x0 + .9, y0 + 4.6, ZB + 30, x0 + 3.4, y0 + 16.6, ZB + 42, sBlack, .7, toneI, fr ? fanFace(PX(x0 + 3.42), y0 + 10.6, ZB + 36, 5.2, 9, WELL, '#8d9198', '#c6ccce') : ''));   // exhaust fan
+    for (const za of FANS) p.push(bxi(x1 - 4, y0 + 4.5, za, x1 - 1.5, y0 + 16.5, za + 11, sBlack, .7, toneI,
+      bk ? fanFace(PX(x1 - 4.02), yc, za + 5.5, 5, 9, WELL, '#8d9198', '#c6ccce') : full && fr ? fanFace(PX(x1 - 1.48), yc, za + 5.5, 5, 9, WELL, '#8d9198', '#c6ccce') : ''));
+    p.push({ box: [[x0 + 27, y0 + 1.5, ZB + 11], [x0 + 30, y0 + 3.2, ZB + 27]], svg: tube([[x0 + 28.6, y0 + 2.6, ZB + 11], [x0 + 29.2, y0 + 2.6, ZB + 18], [x0 + 28.6, y0 + 2.2, ZB + 25], [x0 + 27.6, y0 + 1.9, ZB + 26.4]], .55, '#2b2927', 1.2) });
+    return byDepth(p); };
+  let s = '';
+  for (const [a, b] of [[x0 + 2, y0 + 1.5], [x0 + 2, y1 - 5.5], [x1 - 6, y0 + 1.5], [x1 - 6, y1 - 5.5]]) s += box(a, b, ZB, a + 4, b + 4, zf + .2, sBlack, toneI, .6);
+  let shell = extrude(prof, x0, x1, m, tone) + fill(pd(fr ? B : A), tone(fr ? [1,0,0] : [-1,0,0], m));
+  const T = PZ(z1 + .02), topPanel = on(T, rrUV(x0 + 7, y0 + 2.6, x1 - 9, y1 - 2.6, 1));
+  shell += fill(pd(topPanel), dark.m) + clipTo(topPanel, lines3(Array.from({ length: 30 }, (_, i) => [[x0 + 7 + i*1.3, y0, z1 + .02], [x0 + 7 + i*1.3, y1, z1 + .02]]), '#585c63', .3)) + ink(pd(topPanel), .6)
+    + fill(pd(on(T, ellUV(x1 - 4.5, yc + 5, 1, 1, 12))), '#c6ccce') + ink(pd(on(T, ellUV(x1 - 4.5, yc + 5, 1, 1, 12))), .4)
+    + polys3([on(T, rectUV(x1 - 5, yc - 1, x1 - 4, yc + 1)), on(T, rectUV(x1 - 5, yc - 4.4, x1 - 4, yc - 2.4))], '#1f2226', .3);
+  if (lf){ const G = PY(y1 + .02), gl = on(G, rrUV(x0 + 1.8, zf + 1.6, x1 - 2.6, z1 - 2, .8));
+    let inn = fill(pd(gl), '#2a2c30');
+    if (fr) inn += fill(pd([[x0 + .8, y0 + .7, zf + .6], [x0 + .8, y1 - .5, zf + .6], [x0 + .8, y1 - .5, z1 - .8], [x0 + .8, y0 + .7, z1 - .8]]), '#34373c');
+    if (bk) inn += fill(pd([[x1 - 1.4, y0 + .7, zf + .6], [x1 - 1.4, y1 - .5, zf + .6], [x1 - 1.4, y1 - .5, z1 - .8], [x1 - 1.4, y0 + .7, z1 - .8]]), '#34373c');
+    inn += inside(false);
+    shell += clipTo(gl, inn) + fill(pd(gl), '#1f2226', 'opacity=".26"')
+      + clipTo(gl, polys3([on(G, [[x0 + 9, zf], [x0 + 15, zf], [x0 + 33, z1], [x0 + 27, z1]]), on(G, [[x0 + 19, zf], [x0 + 21, zf], [x0 + 39, z1], [x0 + 37, z1]])], '#ffffff').replace('<path', '<path opacity=".12"'))
+      + ink(pd(gl), 1) + [[x0 + 3.2, zf + 3], [x1 - 4, zf + 3], [x0 + 3.2, z1 - 3.4], [x1 - 4, z1 - 3.4]].map(([a, b]) => fill(pd(on(G, ellUV(a, b, .55, .55, 8))), '#c6ccce') + ink(pd(on(G, ellUV(a, b, .55, .55, 8))), .3)).join(''); }
+  if (rt){ const Rp = PY(y0 - .02); shell += ink(pd(on(Rp, rrUV(x0 + 1.8, zf + 1.6, x1 - 2.6, z1 - 2, .8))), .6)
+      + [[x0 + 1, zf + 8], [x0 + 1, z1 - 8]].map(([a, b]) => fill(pd(on(Rp, ellUV(a, b, .5, .5, 8))), '#c6ccce') + ink(pd(on(Rp, ellUV(a, b, .5, .5, 8))), .3)).join(''); }
+  if (fr){ const F = PX(x1 + .02), pn = on(F, rrUV(y0 + 1.5, zf + 1.5, y1 - 1.5, z1 - 1.5, .9));
+    shell += fill(pd(pn), dark.m) + clipTo(pn, lines3(Array.from({ length: 44 }, (_, i) => [[x1 + .02, y0, zf - 22 + i*1.7], [x1 + .02, y1, zf + i*1.7]]), '#5d6168', .3)
+      + FANS.map(za => strokeP(pd(on(F, ellUV(yc, za + 5.5, 5, 5, 24))), '#7d828a', .6) + fill(pd(on(F, ellUV(yc, za + 5.5, 1.4, 1.4, 12))), '#4d5157')).join('')) + ink(pd(pn), .8); }
+  if (bk){ const K = PX(x0 - .02), slots = Array.from({ length: 7 }, (_, i) => on(K, rectUV(y0 + 1.6, ZB + 15 + i*1.5, y0 + 13.4, ZB + 16 + i*1.5))), hc = [];
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++){ const yy = y0 + 5.4 + c*1.4 + (r % 2)*.7, zz = ZB + 31 + r*1.4; if (Math.hypot(yy - (y0 + 10.6), zz - (ZB + 36)) < 5.2) hc.push(on(K, ellUV(yy, zz, .5, .5, 6))); }
+    shell += polys3([on(K, rectUV(y0 + 1.5, ZB + 33, y0 + 4.3, ZB + 43.5))], '#c6ccce', .4) + polys3(hc, '#1f2226') + ink(pd(on(K, ellUV(y0 + 10.6, ZB + 36, 5.6, 5.6, 24))), .5) + polys3(slots, '#4d5157', .35)
+      + polys3([on(K, rectUV(y0 + 2.5, zf + 1, y1 - 2.5, ZB + 10.4))], '#c6ccce', .5) + polys3([on(K, rrUV(y1 - 7.5, zf + 2.4, y1 - 3.7, zf + 5.6, .5, 3))], '#2b2927', .4)
+      + polys3(Array.from({ length: 18 }, (_, i) => on(K, ellUV(y0 + 4 + (i % 6)*1.3, zf + 3 + Math.floor(i/6)*1.6, .42, .42, 6))), '#55514b'); }
+  shell += hullInk([...A, ...B], 2.6) + ink(pd(fr ? B : A), 1.1);
+  s += ghost(shell, k > 0 ? inside(true) : '', k);
+  return { box: [[x0, y0, ZB], [x1, y1, z1]], svg: s, sh: [corners(x0, y0, ZB, x1, y1, z1)], tagAt: [x0 + 22, yc, z1],
+    parts: [{ at: [x0 + 24, y0 + 1.5, ZB + 16], text: 'MOTHERBOARD', o: [86, -6] }, { at: [x0 + 14, y0 + 13.5, ZB + 21.5], text: 'GRAPHICS CARD', o: [10, -84] }, { at: [x0 + 14, y0 + 15, ZB + 38], text: 'CPU COOLER' },
+      { at: [x0 + 24, y0 + 4.9, ZB + 40], text: 'MEMORY' }, { at: [x0 + 8, y1 - 2.5, ZB + 7], text: 'POWER SUPPLY', o: [140, 0] }, { at: [x1 - 2.6, yc + 5, ZB + 30], text: 'INTAKE FANS' },
+      { at: [x0 + 2.2, y0 + 12, ZB + 40], text: 'EXHAUST FAN' }, { at: [x0 + 12, y0 + 1.9, ZB + 26.4], text: 'SSD' }] };
+}
+
+/* =====================================================================================================================
+   THE SCENE
+   ===================================================================================================================== */
+const OBJ = [
+  ['headphones', mkHeadphones, 'AIRPODS MAX', 0, -18], ['phone', mkPhone, 'IPHONE', -30, -2], ['watch', mkWatch, 'WATCH', -26, 12], ['laptop', mkLaptop, 'MACBOOK PRO', 54, -14],
+  ['ipad', mkIpad, 'IPAD AIR', 4, -18], ['earbuds', mkEarbuds, 'AIRPODS PRO', 44, 6], ['camera', mkCamera, 'CAMERA', 26, -20],
+  ['monitor', mkMonitor, 'MONITOR', -10, -18], ['keyboard', mkKeyboard, 'KEYBOARD', -42, 24], ['mouse', mkMouse, 'MOUSE', 10, 24],
+  ['gpu', mkGpu, 'GPU', -22, 26], ['motherboard', mkBoard, 'MOTHERBOARD', -8, -24], ['psu', mkPsu, 'PSU', -6, -20], ['cpu_cooler', mkCooler, 'COOLER', 0, -18],
+  ['cpu', mkCpu, 'CPU', -6, -26], ['ssd', mkSsd, 'SSD', -20, 16], ['ram', mkRam, 'RAM', -14, 22], ['microphone', mkMic, 'MIC', 22, 18], ['case', mkCase, 'PC CASE', 10, -18],
+].map(([id, make, tagName, dx, dy]) => ({ id, make, tagName, dx, dy }));
+const GROUPS = { headphones: 'Everyday', phone: 'Everyday', watch: 'Everyday', laptop: 'Everyday', ipad: 'Everyday', earbuds: 'Everyday', camera: 'Everyday', monitor: 'Desk', keyboard: 'Desk', mouse: 'Desk' };
+const LIFT = 4.5;
+// dotted links, as in the diagram: every loose part to the motherboard, and the desk to the case
+const LINKS = [[[19.4, 60], [36.5, 60]], [[40, 84.5], [40, 74.5]], [[22, 22], [22, 31], [40, 31], [40, 41.5]], [[44, 21.6], [44, 41.5]], [[62, 91.2], [62, 74.5]], [[75.6, 60], [63.5, 60]],
+  [[30, 128], [92, 128], [92, 23.5]], [[98, 83.7], [98, 23.5]], [[112, 33], [112, 13], [104, 13]]];
+const links = () => strokeP(LINKS.map(l => pd(l.map(([x, y]) => [x, y, ZB + .03]), false)).join(''), '#17140f', 1.7, 'stroke-dasharray="0.05 3.3" opacity=".85"');
+function sceneRaw(st){
+  const k = ease(st.xr || 0), objs = OBJ.map(o => Object.assign(o.make(st, k), o)), up = id => LIFT*ease(st.lift[id] || 0), raise = (p, dz) => [p[0], p[1], p[2] + dz];
+  let s = board(0, 0, BD, BW, ZB, BRAD, sDesk) + links(), shd = '';
+  for (const o of objs){ const a = st.lift[o.id] || 0; if (a < .01) continue;
+    const [b0, b1] = o.box, uv = on(PZ(ZB + .04), rrUV(Math.max(1, b0[0] - 2.2), Math.max(1, b0[1] - 2.2), Math.min(BD - 1, b1[0] + 2.2), Math.min(BW - 1, b1[1] + 2.2), 2.4));
+    s += fill(pd(uv), STAMP, `opacity="${(.13*a).toFixed(3)}"`) + strokeP(pd(uv), STAMP, 1.1, `opacity="${a.toFixed(2)}"`); }
+  for (const o of objs){ const dz = up(o.id); for (const pts of o.sh) shd += castShadow(dz ? pts.map(p => raise(p, dz)) : pts, ZB); }
+  s += clipTo(BTOP, shd);
+  s += byDepth(objs.map(o => { const dz = up(o.id), [dx, dy] = Dv(0, 0, dz), [b0, b1] = o.box;
+    const hit = `<path d="${sp(hull(corners(b0[0] - 1.5, b0[1] - 1.5, b0[2], b1[0] + 1.5, b1[1] + 1.5, b1[2] + 1.5).map(p => P(...p))))}" fill="#000" fill-opacity="0"/>`;
+    return { box: o.box, svg: `<g data-id="${o.id}"${dz ? ` transform="translate(${dx.toFixed(2)} ${dy.toFixed(2)})"` : ''}>${hit}${o.svg}</g>` }; }));
+  // labels. See-through: the selected object names all its parts, in two columns beside it; with nothing selected, each
+  // opened object names its two or three main parts. Otherwise every object carries its own name.
+  if (k > .6){ const hero = objs.filter(o => o.parts), one = hero.find(o => o.id === st.sel);
+    if (one){ const dz = up(one.id), [b0, b1] = one.box;
+      s += xrCallouts(one.parts.map(p => ({ at: raise(p.at, dz), text: p.text, on: false })), [b0[0], b1[0], b0[1], b1[1], b0[2] + dz, b1[2] + dz]); }
+    else for (const o of hero) for (const p of o.parts) if (p.o) s += tag(raise(p.at, up(o.id)), p.o[0], p.o[1], p.text, false); }
+  else for (const o of objs) s += tag(raise(o.tagAt, up(o.id)), o.dx, o.dy, o.tagName, o.id === st.sel);
+  return s.replaceAll('ui-monospace,Menlo,monospace', "'Geist Mono Variable',ui-monospace,Menlo,monospace");
+}
+
+/* =====================================================================================================================
+   THE PAGE: pick an item (tap it, or the Equipment list), a small card says what it is. Escape closes the card.
+   ===================================================================================================================== */
+// a wide, flat scene: looked at from too steep or too flat an angle it leaves its frame, so the tilt is kept in between
+{ const cam0 = setCam; setCam = (yaw, pitch) => cam0(yaw, Math.max(16, Math.min(42, pitch))); }
+const ui = mountFigure({
+  fig: '', title: 'My setup', turn: 'full', size: [BD, BW, ZB + 47], palette: 'stamp',
+  state: { sel: null, lift: {} },
+  scene: sceneRaw,
+  buttons: [{ label: 'Equipment', choices: () => TECH.map(t => ({ label: t.name, onClick: () => pick(t.id, true) })) }],
+  params: (st, q) => { const id = q.get('sel'); if (id && OBJ.some(o => o.id === id)){ st.sel = id; st.lift[id] = 1; } },
+});
+xrMount(() => ui, () => '');
+document.head.appendChild(document.getElementById('site'));   // after the engine's own styles
+// reduced motion: every animation lands at once (the turntable button is hidden in CSS)
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) ui.animate = step => { let n = 0; while (step(.05) !== false && ++n < 400); ui.render(); };
+
+const panel = document.createElement('section');
+panel.className = 'panel'; panel.hidden = true; panel.tabIndex = -1; panel.setAttribute('aria-labelledby', 'sp-name');
+panel.innerHTML = '<p class="kick" id="sp-kick"></p><h3 id="sp-name"></h3><p class="desc" id="sp-desc"></p>'
+  + '<a id="sp-link" target="_blank" rel="noopener noreferrer">View equipment <span aria-hidden="true">&#8599;</span></a>'
+  + '<button class="x" id="sp-close" type="button" aria-label="Close equipment details">&#215;</button>';
+document.querySelector('.stage').appendChild(panel);
+const byId = id => document.getElementById(id);
+let opener = null;
+function showPanel(focus){
+  const t = TECH.find(x => x.id === ui.st.sel);
+  panel.hidden = !t; if (!t) return;
+  byId('sp-kick').textContent = GROUPS[t.id] || 'PC build'; byId('sp-name').textContent = t.name; byId('sp-desc').textContent = t.description;
+  const ok = /^https?:\/\//i.test(t.link || ''), a = byId('sp-link'); a.hidden = !ok; a.style.display = ok ? '' : 'none'; if (ok) a.href = t.link; else a.removeAttribute('href');
+  a.setAttribute('aria-label', 'View equipment: ' + t.name + ' (opens in a new tab)');
+  const zw = document.querySelector('.zwrap');   // on a phone the card sits right under the figure
+  if (innerWidth <= 560 && zw && panel.previousElementSibling !== zw) zw.after(panel);
+  if (focus) { panel.focus({ preventScroll: true }); panel.scrollIntoView({ block: 'nearest' }); } // opened from the keyboard, the card can be below the fold of the page this frame sits in
+}
+function pick(id, fromKeys){
+  const st = ui.st; st.sel = id && OBJ.some(o => o.id === id) ? id : null;
+  if (fromKeys) opener = document.querySelector('#btns .act');
+  showPanel(fromKeys);
+  ui.animate(dt => { let busy = false;
+    for (const o of OBJ){ const goal = o.id === st.sel ? 1 : 0, v = st.lift[o.id] || 0; if (v === goal) continue;
+      st.lift[o.id] = goal > v ? Math.min(1, v + dt/.24) : Math.max(0, v - dt/.24); busy = true; }
+    return busy; });
+}
+function closePanel(){ const had = panel.contains(document.activeElement); pick(null); if (had && opener) opener.focus({ preventScroll: true }); }
+byId('sp-close').onclick = closePanel;
+addEventListener('keydown', e => { if (e.key !== 'Escape') return;
+  const open = document.querySelector('.stepwrap.open');
+  if (open){ open.classList.remove('open'); open.querySelector('.act').focus({ preventScroll: true }); }
+  else if (ui.st.sel) closePanel(); });
+// a tap (not a drag) on an item selects it; a tap on the desk lets go
+{ const fig = byId('fig'); let down = null;
+  fig.addEventListener('pointerdown', e => { if (e.button) return; const g = e.target.closest('[data-id]'); down = { x: e.clientX, y: e.clientY, id: g ? g.dataset.id : null }; });
+  fig.addEventListener('pointerup', e => { if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), id = down.id; down = null;
+    if (moved < 7) pick(id === ui.st.sel ? null : id); });
+  fig.addEventListener('pointercancel', () => { down = null; }); }
+if (ui.st.sel) showPanel(false);
+window.setupPick = pick;
+// The engine frames every figure in a 4:3 box with room for its buttons. This one sits in a wide frame with the buttons
+// in the corners, so the view is cut to the desk and takes the frame's own shape; line weight follows.
+{ const fig = byId('fig'), v = fig.viewBox.baseVal, vb0 = { x: v.x, y: v.y, w: v.width, h: v.height }, k0 = INK_K; let last = '';
+  const frame = () => { const ar = innerWidth > 560 ? Math.max(1.2, fig.clientWidth/Math.max(1, fig.clientHeight)) : 4/3;
+    const h = Math.max(vb0.h*.8, vb0.w*.79/ar), w = h*ar, c = P(BD/2, BW/2, (ZB + 47)/2), box = `${f(c[0] - w/2)} ${f(c[1] + h*.02 - h/2)} ${f(w)} ${f(h)}`;   // c: the centre the scene turns about
+    if (box === last) return; last = box;
+    fig.setAttribute('viewBox', box); INK_K = k0*h/vb0.h; byId('fdefs').innerHTML = filterFor(INK_K); bakeNoise(fig); ui.render(); };
+  frame(); new ResizeObserver(frame).observe(fig); }
+</script></body></html>

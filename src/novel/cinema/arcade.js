@@ -1,24 +1,27 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { loadTraveller, toon } from './films/kit'
-import { buildOceanDrive, duskSky, neonSignTexture } from './oceandrive'
+import { loadTraveller, alohaLinear } from './films/kit'
+import { footShadows } from './footShadows'
+import { explorer, hamlet, height as hgt, landGeometry } from './voxel'
+import { buildOceanDrive, duskSky, neonSignTexture, horizonPalm } from './oceandrive'
 
 /*
  * Chapter Four, "Press Start": an ode to the games Tejas grew up on, in two original worlds that share
  * one place.
- *   The neon coast: an 80s beach boulevard at dusk, pastel hotels with neon trim, palms, a parked coupe,
- *   the sea under a striped sunset. You walk it under a third-person chase camera.
+ *   The neon coast: an 80s beach boulevard at dusk, pastel hotels with neon trim, palms, passing coupes,
+ *   the sea at sunset. You walk it under a third-person chase camera.
  *   The block world: the same coast rebuilt in voxels under a bright sky.
  * At the end of the boardwalk you reach an arcade cabinet, and a wave rolls out from it: behind its
  * glowing, rippling front the coast is gone and the blocks are there (every coast material discards
  * inside the wave, every block material outside it), with glowing cubes lifting off the front.
  */
-let ARCADE_X = 34.5 // set from the street's layout: the arcade stands opposite the club's door
 const ARCADE_Z = -0.9 // on the street side of your path, clear of the chase camera, which rides on the beach side
 const WAVE_GLSL = /* glsl */ `
 uniform vec3 uWaveO; uniform float uWaveR; uniform float uWaveSide; uniform float uWaveT;
 varying vec3 vWaveP;
 float waveD() {
+  if (uWaveR == 0.0) return 1e4;
+  if (uWaveR >= 9000.0) return -1e4;
   vec3 p = vWaveP;
   // The ripple grows in with the wave, so nothing near its origin (the arcade) is touched before it starts.
   float r = uWaveR + (sin(p.x * 0.8 + uWaveT * 1.3) * sin(p.z * 0.65 - uWaveT) * 0.9 + sin(p.y * 1.7 + uWaveT * 2.0) * 0.35) * min(1.0, uWaveR);
@@ -43,21 +46,24 @@ function onWave(mat, side, U) {
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float wd = waveD();
         // The coast breaks up into 30 cm cubes in a thin band just ahead of the front, each cube at its own moment.
-        float cubeAt = fract(sin(dot(floor(vWaveP / 0.3), vec3(12.99, 78.23, 37.71))) * 43758.5) * 0.6 * step(0.0, uWaveSide) * step(0.01, uWaveR);
-        if ((wd - cubeAt) * uWaveSide < 0.0) discard;`)
+        if (uWaveR > 0.0 && uWaveR < 9000.0) {
+          float cubeAt = fract(sin(dot(floor(vWaveP / 0.3), vec3(12.99, 78.23, 37.71))) * 43758.5) * 0.6 * step(0.0, uWaveSide);
+          if ((wd - cubeAt) * uWaveSide < 0.0) discard;
+        }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float live = step(0.01, uWaveR) * step(uWaveR, 9000.0);
-        vec3 neon = mix(vec3(1.0, 0.45, 0.85), vec3(0.45, 0.9, 1.0), 0.5 + 0.5 * sin(vWaveP.y * 2.0 + uWaveT));
-        // The crest: a white-hot core in a narrow neon glow. Both stay low until the front is clear of the
-        // traveller and the cabinet it starts from, so nothing closes round him like a glass dome.
-        float clear = smoothstep(3.0, 8.0, uWaveR);
-        totalEmissiveRadiance += (neon * exp(-abs(wd) * 3.0) * 1.6 * clear + vec3(1.0, 0.96, 1.0) * exp(-abs(wd) * 9.0) * 3.0 * mix(0.3, 1.0, clear)) * live;
-        // Behind it, the blocks arrive drawn in light: their edges glow cyan for a short trail behind the front.
-        if (uWaveSide < 0.0) {
-          vec3 g = 1.0 - smoothstep(0.0, 0.045, min(fract(vWaveP), 1.0 - fract(vWaveP)));
-          float edge = max(g.x * g.y, max(g.y * g.z, g.x * g.z));
-          float since = max(-wd, 0.0);
-          totalEmissiveRadiance += vec3(0.35, 0.95, 1.0) * edge * smoothstep(0.0, 0.4, since) * exp(-since / 1.2) * 1.4 * live;
+        if (uWaveR > 0.0 && uWaveR < 9000.0) {
+          vec3 neon = mix(vec3(1.0, 0.45, 0.85), vec3(0.45, 0.9, 1.0), 0.5 + 0.5 * sin(vWaveP.y * 2.0 + uWaveT));
+          // The crest: a white-hot core in a narrow neon glow. Both stay low until the front is clear of the
+          // traveller and the cabinet it starts from, so nothing closes round him like a glass dome.
+          float clear = smoothstep(3.0, 8.0, uWaveR);
+          totalEmissiveRadiance += neon * exp(-abs(wd) * 3.0) * 1.6 * clear + vec3(1.0, 0.96, 1.0) * exp(-abs(wd) * 9.0) * 3.0 * mix(0.3, 1.0, clear);
+          // Behind it, the blocks arrive drawn in light: their edges glow cyan for a short trail behind the front.
+          if (uWaveSide < 0.0) {
+            vec3 g = 1.0 - smoothstep(0.0, 0.045, min(fract(vWaveP), 1.0 - fract(vWaveP)));
+            float edge = max(g.x * g.y, max(g.y * g.z, g.x * g.z));
+            float since = max(-wd, 0.0);
+            totalEmissiveRadiance += vec3(0.35, 0.95, 1.0) * edge * smoothstep(0.0, 0.4, since) * exp(-since / 1.2) * 1.4;
+          }
         }`)
   }
   mat.needsUpdate = true
@@ -76,8 +82,8 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
     const portrait = state.portrait ?? aspect < 0.85
     camera.aspect = aspect
     camera.updateProjectionMatrix()
-    camera.position.set(-10 - (portrait ? 7.5 : 5.2), portrait ? 3.6 : 2.5, portrait ? 2.6 : 1.9) // where update() puts it at p = 0
-    camera.lookAt(-4, 1.5, -1.2)
+    camera.position.set(-10 - (portrait ? 7.5 : 6.15), portrait ? 3.05 : 2.3, portrait ? 0.63 : 1.65) // where update() puts it at p = 0
+    camera.lookAt(-4, portrait ? 1.22 : 1.34, portrait ? -0.53 : -1.85)
     return held
   }
   ;(async () => {
@@ -88,7 +94,7 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
       t0 = performance.now()
     }
     scene.fog = new THREE.Fog('#5a3a66', 55, 190)
-    const U = { uWaveO: { value: new THREE.Vector3(ARCADE_X, 1, 0.8) }, uWaveR: { value: 0 }, uWaveT: { value: 0 }, uDay: { value: 0 } }
+    const U = { uWaveO: { value: new THREE.Vector3() }, uWaveR: { value: 0 }, uWaveT: { value: 0 }, uDay: { value: 0 } }
     const sky = duskSky(U)
     scene.add(sky)
     let envDusk, envDay
@@ -106,12 +112,15 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
       scene.environmentIntensity = 1.2
     }
     const coast = m => onWave(m, 1, U)
-    const block = (opts) => onWave(toon(opts), -1, U)
 
     await step()
     // ------------------------------------------------------------ the neon coast (oceandrive.js)
-    const drive = await buildOceanDrive(scene, { wrap: coast, mobile })
-    ARCADE_X = drive.clubX
+    const boulevard = new THREE.Group(), landscape = new THREE.Group()
+    scene.add(boulevard, landscape)
+    const drive = await buildOceanDrive(boulevard, { wrap: coast, mobile })
+    // Keep a fixed light count across the wave, so switching sets never compiles a new shader.
+    for (const o of [...boulevard.children]) if (o.isLight) scene.add(o)
+    const ARCADE_X = drive.clubX
     U.uWaveO.value.set(ARCADE_X, 1, -0.8)
     // The sea: the dusk in a long, low swell, a broken path of light toward the sun.
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(500, 300).rotateX(-Math.PI / 2), onWave(new THREE.ShaderMaterial({
@@ -132,33 +141,91 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
         }`,
     }), 1, U))
     sea.position.set(20, -0.05, 176)
-    scene.add(sea)
+    boulevard.add(sea)
 
     const props = new THREE.Group()
     const shadows = { side: 0 } // which world casts shadows right now (see update)
-    scene.add(props)
-    const gltfs = {} // each model loads and decodes once; every palm and coupe is built from that one copy
-    const place = (url, size, at, yaw, { side = 1, tint = null, rough = 0.75, metal = 0 } = {}) => (gltfs[url] ??= loader.loadAsync(url)).then(gltf => {
-      const g = normalize(gltf.scene, size, yaw)
-      const box = new THREE.Box3().setFromObject(g)
-      g.position.set(at[0], at[1] - box.min.y, at[2])
-      g.traverse(o => {
-        if (!o.isMesh) return
-        o.material = side > 0
-          ? coast(new THREE.MeshStandardMaterial({ map: o.material.map, color: tint ?? '#ffffff', roughness: rough, metalness: metal }))
-          : block({ map: o.material.map })
-        o.receiveShadow = true
-        o.castShadow = shadows.side === 0 || shadows.side === side // late arrivals obey the current side
-      })
-      props.add(g)
-      return g
-    }).catch(() => null)
-    // Palms along the promenade's lawn and on the beach; a few parked coupes; the arcade at the end.
-    for (let x = -20; x < 160; x += 7) place('/cinema/arcade/palm.glb', 7.5 + ((x * 7) % 3), [x, 0, 5.6], x, { rough: 0.85 }) // far enough from the chase camera to frame, not block
-    for (const [x, z] of [[8, 10], [21, 12], [39, 9], [58, 11], [77, 10], [96, 12], [118, 9], [139, 11]]) place('/cinema/arcade/palm.glb', 8, [x, 0, z], x, { rough: 0.85 })
-    // Traffic, not parked cars (there is no parking lane): coupes driving both lanes, on the right-hand
+    boulevard.add(props)
+    const gltfs = new Map()
+    const place = (url, size, at, yaw, { tint = null, rough = 0.75, metal = 0 } = {}) => {
+      // Normalize once per orientation. Each car shares geometry but has its own paint.
+      const key = url + yaw
+      if (!gltfs.has(key)) {
+        if (!gltfs.has(url)) gltfs.set(url, loader.loadAsync(url))
+        gltfs.set(key, gltfs.get(url).then(({ scene: model }) => {
+          const group = normalize(model, size, yaw)
+          group.position.y = -new THREE.Box3().setFromObject(group).min.y
+          return group
+        }))
+      }
+      return gltfs.get(key).then(template => {
+        const g = template.clone()
+        g.position.add(new THREE.Vector3(...at))
+        g.traverse(o => {
+          if (!o.isMesh) return
+          o.material = coast(new THREE.MeshStandardMaterial({ map: o.material.map, color: tint ?? '#ffffff', roughness: rough, metalness: metal }))
+          o.receiveShadow = true
+          o.userData.caster = true
+          o.castShadow = shadows.side !== -1
+        })
+        props.add(g)
+        return g
+      }).catch(() => null)
+    }
+    // Normalize the palm once. Slim the lower trunk and instance small groves so
+    // off-camera palms and distant shadow casters can drop out together.
+    loader.loadAsync('/cinema/arcade/palm.glb').then(gltf => {
+      const palm = normalize(gltf.scene, 1)
+      const foot = new THREE.Box3().setFromObject(palm).min.y
+      const dummy = new THREE.Object3D()
+      for (const part of palm.children) {
+        const geo = part.geometry.translate(0, -foot, 0)
+        const pos = geo.attributes.position
+        for (let i = 0; i < pos.count; i++) {
+          const k = 0.48 + 0.52 * THREE.MathUtils.smoothstep(pos.getY(i), 0.51, 0.75)
+          pos.setXYZ(i, pos.getX(i) * k, pos.getY(i), pos.getZ(i) * k)
+        }
+        geo.computeVertexNormals()
+        geo.computeBoundingSphere()
+        const mat = coast(new THREE.MeshStandardMaterial({ map: part.material.map, roughness: 0.86 }))
+        const farGeo = horizonPalm(), farMat = coast(new THREE.MeshStandardMaterial({ color: '#304830', side: THREE.DoubleSide }))
+        for (let j = 0; j < 10; j++) {
+          const far = j >= 5
+          const grove = new THREE.InstancedMesh(far ? farGeo : geo, far ? farMat : mat, 3)
+          for (let k = 0; k < 3; k++) {
+            const i = j * 3 + k, near = k < 2
+            const x = -18 + j * 17.5 + (near ? k * 8.7 : 5)
+            const h = (near ? 8.9 : 7.1) + 1.55 * Math.sin(i * 7.51)
+            dummy.position.set(x, 0.02, (near ? 5.4 : 11) + Math.sin(i * 4) * 1.15)
+            dummy.scale.set(h * 0.8, h, h * 0.8)
+            dummy.rotation.set(0, i * 2.4, Math.sin(i * 8) * 0.085)
+            dummy.updateMatrix()
+            grove.setMatrixAt(k, dummy.matrix)
+          }
+          grove.userData.caster = !far
+          grove.castShadow = !far && shadows.side !== -1
+          grove.receiveShadow = true
+          props.add(grove)
+        }
+      }
+    }).catch(() => {}) // the rest of the coast can still play if the model is unavailable
+    // Coupes driving both lanes, on the right-hand
     // side, head- and tail-lights on. Each loops the length of the street.
     const traffic = []
+    // Faint footprints of the headlights on the asphalt, all six in one draw.
+    const pool = document.createElement('canvas')
+    pool.width = pool.height = 64
+    const ctx = pool.getContext('2d')
+    const light = ctx.createRadialGradient(32, 32, 1, 32, 32, 31)
+    light.addColorStop(0, '#fff1c2')
+    light.addColorStop(1, 'rgba(255,218,162,0)')
+    ctx.fillStyle = light
+    ctx.fillRect(0, 0, 64, 64)
+    const headlights = new THREE.InstancedMesh(new THREE.PlaneGeometry(6, 2.2).rotateX(-Math.PI / 2),
+      coast(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pool), transparent: true, opacity: 0.41, blending: THREE.AdditiveBlending, depthWrite: false })), 6)
+    headlights.frustumCulled = false
+    headlights.count = 0
+    boulevard.add(headlights)
     const LANES = [{ z: -3.0, dir: 1 }, { z: -5.0, dir: -1 }] // driving on the right
     for (const [k, tint] of ['#ffffff', '#bff3ea', '#ffd7e6', '#c9d6ff', '#fff1c9', '#e2d3ff'].entries()) {
       const lane = LANES[k % 2]
@@ -168,9 +235,9 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
       place('/cinema/arcade/car.glb', 4.3, [0, 0, lane.z], lane.dir > 0 ? Math.PI : 0, { tint, rough: 0.3, metal: 0.45 }).then(g => {
         if (!g) return
         car.g = g
-        const lamp = (c, k2) => new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), coast(new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k2) })))
+        const lamp = (c, k2) => new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.104, 0.31), coast(new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k2) })))
         car.lights = [lamp('#fff3d6', 5), lamp('#fff3d6', 5), lamp('#ff2a2a', 4), lamp('#ff2a2a', 4)]
-        car.lights.forEach(l => scene.add(l))
+        boulevard.add(...car.lights)
       })
     }
     place('/cinema/arcade/arcade.glb', 1.9, [ARCADE_X, 0.1, ARCADE_Z], -Math.PI / 2 + 0.3, { rough: 0.4 }).then(g => {
@@ -202,7 +269,7 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
       f.position.set(ARCADE_X + s * 0.17, 12.8, PYLON + 1.0)
       return f
     })
-    scene.add(marquee, clubSign, blade, ...bladeFaces)
+    boulevard.add(marquee, clubSign, blade, ...bladeFaces)
     const beamTex = (() => {
       const c = document.createElement('canvas')
       c.width = 64
@@ -225,22 +292,19 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
     const searchlights = [0, 1, 2].map(k => {
       const beam = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 70).translate(0, 35, 0), coast(new THREE.MeshBasicMaterial({ map: beamTex, color: new THREE.Color('#dfe8ff').multiplyScalar(0.9), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })))
       beam.position.set(ARCADE_X - 6 + k * 6, 14.2, CLUB_FRONT - 16) // on the club's roof
-      scene.add(beam)
+      boulevard.add(beam)
       return beam
     })
-    const HOTELS = drive.hotels.map(h => [h.x, h.floors < 4])
-
     await step()
     // ------------------------------------------------------------ the block world, in the same place
     const X0 = -18, X1 = 165 // the stretch of coast the blocks rebuild, past the last hotel
     const cube = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
-    // One column per metre: top colour by height (sand, grass, stone), sides banded every metre so a
-    // column reads as stacked blocks; a little per-block speckle, our own palette, no borrowed textures.
+    // The terrain mesh omits all buried and internal faces.
     const blockStd = opts => onWave(new THREE.MeshStandardMaterial(opts), -1, U)
     // Pixel-block surfaces, drawn in the shader in our own palette (no borrowed textures): 16 pixels to a
     // block, each a little lighter or darker; dark seams between blocks; occlusion toward each block's
     // foot. Kinds: 0 terrain (grass tops over earth sides with a ragged grass lip; stone; sand; snow),
-    // 1 leaves (with gaps), 2 wood (bark in vertical streaks), 3 plain (painted blocks, clouds, water).
+    // 1 foliage, 2 bark, 3 plain, 4 planks, 5 cobbles. Lit panes use a shared emissive material.
     const blockDetail = (mat, kind) => {
       mat.defines = { ...mat.defines, BLOCK_KIND: kind }
       const prev = mat.onBeforeCompile
@@ -248,97 +312,109 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
         prev(sh)
         sh.vertexShader = sh.vertexShader
           .replace('#include <common>', `#include <common>
-            varying float vTop; varying vec3 vWaveN;`)
+            varying float vTop; varying vec3 vWaveN;
+            #if BLOCK_KIND == 0
+              attribute float aTop;
+            #endif`)
           .replace('#include <project_vertex>', `#include <project_vertex>
-            vTop = (modelMatrix * instanceMatrix * vec4(0.0, 1.0, 0.0, 1.0)).y;
+            #if BLOCK_KIND == 0
+              vTop = aTop;
+            #else
+              vTop = 0.0;
+            #endif
             vWaveN = normal;`)
         sh.fragmentShader = sh.fragmentShader
           .replace('#include <common>', `#include <common>
             varying float vTop; varying vec3 vWaveN;
-            float bhash(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.71))) * 43758.5); }`)
+            float bhash(vec3 p) {
+              p = fract(p * vec3(0.1031, 0.11369, 0.13787));
+              p += dot(p, p.yzx + 19.19);
+              return fract((p.x + p.y) * p.z);
+            }`)
           .replace('#include <color_fragment>', `#include <color_fragment>
             vec3 bq = vWaveP - vWaveN * 0.002; // just inside the face, so each pixel's cell is stable
             vec3 px = floor(bq * 16.0);
             float n = bhash(px), n2 = bhash(px + 17.0);
             vec3 f = fract(bq);
-            float edge = min(min(min(f.x, 1.0 - f.x), min(f.z, 1.0 - f.z)), min(f.y, 1.0 - f.y));
+            vec3 border = min(f, 1.0 - f) + abs(vWaveN);
+            float edge = min(border.x, min(border.y, border.z));
+            float clusterNoise = bhash(floor(px * 0.5));
             bool side = abs(vWaveN.y) < 0.5;
             vec3 c = diffuseColor.rgb;
             #if BLOCK_KIND == 0
-              bool grassy = c.g > c.r * 1.25 && c.g > c.b * 1.2;
-              bool snowy = c.r > 0.85 && c.b > 0.85;
+              bool grassy = c.g > c.r * 1.2 && c.g > c.b * 1.2;
               float lip = (2.0 + floor(bhash(vec3(px.x + px.z, 0.0, 3.0)) * 4.0)) / 16.0;
-              if (side && bq.y < vTop - lip) c = grassy ? vec3(0.45, 0.3, 0.19) : snowy ? vec3(0.55, 0.57, 0.6) : c * 0.85;
-              c *= 0.84 + 0.26 * n;
-              if (n2 > 0.93) c *= 0.78;
+              if (side && grassy && bq.y < vTop - lip) {
+                c = mix(vec3(0.21, 0.097, 0.042), vec3(0.5, 0.255, 0.11), clusterNoise);
+                if (n2 > 0.94) c = vec3(0.34, 0.285, 0.22);
+              }
+              c *= 0.71 + 0.31 * n + 0.29 * clusterNoise;
+              if (n2 > 0.91) c *= 0.73;
             #elif BLOCK_KIND == 1
-              c *= 0.78 + 0.34 * n;
-              if (n2 < 0.16) c *= 0.45;
+              if (n2 < 0.09 && clusterNoise < 0.53) discard;
+              c *= (0.52 + 0.62 * n + 0.41 * clusterNoise) * (n2 < 0.23 ? 0.48 : 1.0);
             #elif BLOCK_KIND == 2
-              c *= side ? 0.72 + 0.34 * bhash(vec3(px.x + px.z, floor(px.y / 3.0), 7.0)) : 0.88 + 0.16 * n;
+              float bark = bhash(vec3(px.x + px.z, floor(px.y / 6.0), 7.0));
+              c *= side ? 0.52 + 0.7 * bark + 0.24 * n : 0.8 + 0.3 * n;
+              if (side && c.b > 0.45 && bhash(floor(px * vec3(0.23, 0.5, 0.23))) > 0.87) c *= 0.16;
+            #elif BLOCK_KIND == 4
+              vec2 board = vec2(px.x + px.z, floor(px.y / 4.0));
+              float joint = mod(board.x + 7.0 * board.y, 16.0);
+              c *= mod(px.y, 4.0) == 0.0 || joint == 0.0 ? 0.62 : 0.75 + 0.32 * n + 0.21 * clusterNoise;
+            #elif BLOCK_KIND == 5
+              float row = floor(px.y / 6.0);
+              float col = (px.x + px.z + row * 4.0) / 9.0;
+              c *= 0.62 + 0.48 * bhash(vec3(floor(col), row, 0.0)) + 0.25 * n;
+              if (side && (fract(col) < 0.1 || mod(px.y, 6.0) == 0.0)) c *= 0.52;
             #else
               c *= 0.93 + 0.1 * n;
-              if (side) c *= abs(vWaveN.x) > 0.5 ? 0.82 : 0.68; // lit tops, two darker sides (instances are unrotated)
             #endif
-            c *= 0.8 + 0.2 * smoothstep(0.0, 0.04, edge);
-            if (side) c *= 0.74 + 0.26 * smoothstep(0.0, 0.7, f.y);
+            float closeUp = 1.0 - smoothstep(10.0, 36.0, distance(cameraPosition, vWaveP));
+            c *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.035, edge)) * closeUp;
+            if (side) c *= (abs(vWaveN.x) > 0.5 ? 0.93 : 0.81) * (0.8 + 0.2 * smoothstep(0.0, 0.7, f.y));
             diffuseColor.rgb = c;`)
       }
       return mat
     }
-    const blockMats = [0, 1, 2, 3].map(k => blockDetail(blockStd({ color: '#ffffff', roughness: k === 1 ? 0.8 : 0.92 }), k))
-    const cols = [], water = []
-    const hgt = (x, z) => {
-      const n = Math.sin(x * 0.17) * Math.cos(z * 0.21) + Math.sin(x * 0.05 + z * 0.08) * 1.6
-      const away = Math.min(1, Math.max(0, (Math.abs(z) - 3) / 8)) // flat by the path
-      const hills = THREE.MathUtils.smoothstep(-z, 14, 34) * (7 + 5 * Math.sin(x * 0.09) * Math.cos(z * 0.13)) // the ridge behind
-      return Math.round(Math.max(0, n * 2.4 + 1.5) * away + Math.max(0, hills))
-    }
-    for (let x = X0; x < X1; x++)
-      for (let z = -40; z < 26; z++) {
-        if (z >= 14) { water.push([x, z]); continue } // the sea, as water blocks
-        const h = Math.abs(z) < 2 ? 0 : hgt(x, z)
-        const top = z > 9 ? '#efd795' : h > 12 ? '#f4f7fb' : h > 8 ? '#9aa3ad' : '#5aa84a'
-        cols.push([x, z, h, top])
-      }
-    const grid = new THREE.InstancedMesh(cube, blockMats[0], cols.length)
+    const blockMats = [0, 1, 2, 3, 4, 5].map(k => blockDetail(blockStd({ vertexColors: k === 0, roughness: k === 1 ? 0.8 : 0.92 }), k))
+    blockMats.push(blockStd({ emissive: '#ffae34', emissiveIntensity: 1.7 }))
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3()
-    cols.forEach(([x, z, h, c], i) => {
-      m4.compose(p.set(x + 0.5, -3, z + 0.5), q, s.set(1, h + 3, 1))
-      grid.setMatrixAt(i, m4)
-      grid.setColorAt(i, new THREE.Color(c))
-    })
-    grid.receiveShadow = grid.castShadow = true
-    scene.add(grid)
-    await step()
-    // Water: glossy blocks that hold the sky.
-    const sea2 = new THREE.InstancedMesh(cube, blockDetail(blockStd({ color: '#3d97d6', roughness: 0.12, metalness: 0.1 }), 3), water.length)
-    water.forEach(([x, z], i) => {
-      m4.compose(p.set(x + 0.5, -1.2, z + 0.5), q, s.set(1, 1, 1))
-      sea2.setMatrixAt(i, m4)
-    })
+    for (let x = X0; x < X1; x += 24) {
+      const grid = new THREE.Mesh(landGeometry(x, Math.min(x + 24, X1)), blockMats[0])
+      grid.castShadow = grid.receiveShadow = true
+      landscape.add(grid)
+      await step()
+    }
+    const sea2 = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, 40).rotateX(-Math.PI / 2), blockStd({ color: '#428dec', roughness: 0.21 }))
+    sea2.position.set((X0 + X1) * 0.5, -0.2, 34)
     sea2.receiveShadow = true
-    scene.add(sea2)
-    // Block trees where the palms stood (a fuller crown), block towers where the hotels stood, clouds.
+    landscape.add(sea2)
     const bits = []
     const addBlock = (x, y, z, sx, sy, sz, c, kind = 3) => bits.push([x, y, z, sx, sy, sz, c, kind])
     // Two kinds of tree: a dark-barked one with a deep green crown, and a pale-barked, lighter one. The
     // crown is a cross of leaf blocks (no square corners), a smaller layer, and a tuft on top.
     const tree = (x, z, h, pale) => {
       const [bark, leaf, leaf2] = pale ? ['#e6dfd2', '#7cc35a', '#8fd06a'] : ['#7a5232', '#4f9e3c', '#5aad45']
-      addBlock(x, 0, z, 1, h, 1, bark, 2)
-      addBlock(x, h - 1, z, 5, 2, 3, leaf, 1)
-      addBlock(x, h - 1, z, 3, 2, 5, leaf, 1)
-      addBlock(x, h + 1, z, 3, 1, 3, leaf2, 1)
-      addBlock(x + (pale ? -1 : 1), h + 2, z, 1, 1, 1, leaf2, 1)
+      const base = hgt(Math.floor(x), Math.floor(z))
+      addBlock(x, base, z, 1, h, 1, bark, 2)
+      addBlock(x, base + h - 1, z, 5, 2, 3, leaf, 1)
+      for (const dz of [-2, 2]) addBlock(x, base + h - 1, z + dz, 3, 2, 1, leaf, 1)
+      addBlock(x, base + h + 1, z, 3, 1, 3, leaf2, 1)
+      addBlock(x, base + h + 2, z, 1, 1, 3, leaf2, 1)
+      for (const dx of [-1, 1]) addBlock(x + dx, base + h + 2, z, 1, 1, 1, leaf2, 1)
     }
-    for (let x = -14, k = 0; x < 160; x += 6.5, k++) tree(x, 6, 4 + Math.round(Math.abs(Math.sin(x)) * 2), k % 3 === 1)
-    for (const [k, [x, z]] of [[-8, -16], [3, -19], [16, -17], [27, -21], [44, -18], [55, -16], [72, -19], [88, -15], [104, -20], [121, -17], [140, -18], [156, -16]].entries()) tree(x, z, 5 + (k % 2), k % 2 === 0)
-    for (const [x, odd] of HOTELS) {
-      const floors = odd ? 3 : 5
-      const tint = ['#f4b3c9', '#a8e6d3', '#ffd0a8', '#c9b6f2'][Math.abs(Math.round(x)) % 4]
-      for (let f = 0; f < floors; f++) addBlock(x, f * 2, -10.5, odd ? 8 : 6, 2, 6, f % 2 ? tint : '#f6efe4')
-      addBlock(x, floors * 2, -10.5, 2, 2.5, 2, tint) // its fin, in blocks
+    for (let i = 0; i < 24; i++) {
+      const x = 16.5 + i * 6
+      tree(x, 5.5 + (i * 7 % 4), 4 + i % 3, i % 4 === 1)
+      tree(x + 1, -15.5 - (i * 5 % 4), 5 + i % 3, i % 4 === 3)
+      if (i % 2) tree(x + 3, 10.5, 6, false)
+    }
+    for (const x of [31.5, 48.5, 64.5, 79.5, 94.5]) tree(x, -6.5, 5, x === 48.5)
+    hamlet(addBlock)
+    // Broken decks of square clouds frame the ridge.
+    for (const [x, y, z] of [[68, 10, -9], [82, 11, 9], [98, 14, -14], [106, 16, 3]]) {
+      addBlock(x, y, z, 11, 1, 6, '#ffffff')
+      addBlock(x + 3, y, z + 4, 8, 1, 2, '#ffffff')
     }
     for (const [x, y, z, w] of [[0, 24, -34, 11], [18, 28, -28, 9], [36, 23, -38, 13], [52, 27, -24, 10], [8, 30, 34, 12], [30, 26, 40, 9], [-10, 25, -20, 8], [74, 26, -30, 12], [98, 29, -22, 9], [122, 24, -36, 13], [146, 27, -26, 10], [86, 25, 30, 11]]) {
       addBlock(x, y, z, w, 1.5, w * 0.55, '#ffffff')
@@ -367,9 +443,9 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
       cabinetBlocks.setColorAt(j, new THREE.Color(b[6]))
     })
     cabinetBlocks.castShadow = cabinetBlocks.receiveShadow = true
-    scene.add(cabinetBlocks)
-    let cabMoved = false
-    for (const kind of [1, 2, 3]) {
+    landscape.add(cabinetBlocks)
+    let cabProgress = -1
+    for (const kind of [1, 2, 3, 4, 5, 6]) {
       const mine = bits.filter(b => b[7] === kind)
       const blocks = new THREE.InstancedMesh(cube, blockMats[kind], mine.length)
       mine.forEach(([x, y, z, sx, sy, sz, c], i) => {
@@ -378,7 +454,7 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
         blocks.setColorAt(i, new THREE.Color(c))
       })
       blocks.castShadow = blocks.receiveShadow = true
-      scene.add(blocks)
+      landscape.add(blocks)
     }
     await step()
     // Tall grass: crossed pixel tufts on the open grass either side of the path.
@@ -411,24 +487,31 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
     }
     q.identity()
     tufts.receiveShadow = true
-    scene.add(tufts)
+    landscape.add(tufts)
     await step()
     // Flowers in the grass along the path.
-    // Flowers grow in patches, one colour to a patch, small enough to read as flowers and not dice.
+    // Flowers grow in patches, one colour to a clusterNoise, small enough to read as flowers and not dice.
     const PATCHES = 90, PER = 7
-    const flowers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.11, 0.11, 0.11).translate(0, 0.055, 0), blockStd({ color: '#ffffff', roughness: 0.7 }), PATCHES * PER)
+    const flowers = new THREE.InstancedMesh(cube, blockStd({ color: '#ffffff', roughness: 0.7 }), PATCHES * PER * 3)
+    const stem = new THREE.Color('#469037')
+    const blossom = (x, y, z, w, h, d, c) => {
+      m4.compose(p.set(x, y, z), q, s.set(w, h, d))
+      flowers.setMatrixAt(fi, m4)
+      flowers.setColorAt(fi++, c)
+    }
     const petal = ['#ff6f8a', '#ffd84d', '#fffaf0', '#c9a0ff', '#ffa65c'].map(c => new THREE.Color(c))
     let fi = 0
     for (let k = 0; k < PATCHES; k++) {
       const cx = X0 + 2 + ((k * 37) % (X1 - X0 - 4)), cz = (k % 2 ? -1 : 1) * (3 + ((k * 13) % 5))
       for (let j = 0; j < PER; j++) {
         const x = cx + (Math.random() - 0.5) * 1.6, z = cz + (Math.random() - 0.5) * 1.6
-        m4.compose(p.set(x, hgt(Math.floor(x), Math.floor(z)), z), q, s.setScalar(0.8 + Math.random() * 0.4))
-        flowers.setMatrixAt(fi, m4)
-        flowers.setColorAt(fi++, petal[k % petal.length])
+        const y = hgt(Math.floor(x), Math.floor(z)), h = 0.26 + 0.14 * Math.sin(j * 7) ** 2
+        blossom(x, y, z, 0.055, h, 0.055, stem)
+        blossom(x, y + h, z, 0.18, 0.1, 0.18, petal[k % petal.length])
+        blossom(x, y + h + 0.08, z, 0.09, 0.055, 0.09, petal[1])
       }
     }
-    scene.add(flowers)
+    landscape.add(flowers)
 
     await step()
     // ------------------------------------------------------------ the block world's creatures
@@ -502,7 +585,7 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
       m.pos = m.home.clone()
       m.to = m.home.clone()
       m.phase = i * 1.7
-      scene.add(m.g)
+      landscape.add(m.g)
       return m
     })
     const step2 = new THREE.Vector2()
@@ -519,21 +602,30 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
     // ------------------------------------------------------------ light
     const sun = new THREE.DirectionalLight('#ffb38a', 2.4)
     sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
+    sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
+    sun.shadow.normalBias = 0.025
+    sun.shadow.bias = -0.0002
+    sun.shadow.radius = 2.3
     Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 80 })
     const hemi = new THREE.HemisphereLight('#c9b6ff', '#4a3550', 1.15)
     scene.add(sun, sun.target, hemi)
 
     // Dressed for the coast: his own texture with the shirt repainted as an original aloha print with an
-    // open collar and buttons (scripts/cinema/aloha.py), and, in the block world, block-built gear.
-    const aloha = new THREE.TextureLoader().load('/cinema/traveller_aloha.webp')
-    aloha.flipY = false // glTF's UV convention, like the texture it replaces
-    aloha.colorSpace = THREE.SRGBColorSpace
-    let you = null, gear = null
+    // open collar and buttons (scripts/cinema/aloha.py). The wave swaps in the voxel traveller.
+    const aloha = alohaLinear()
+    const groundShade = footShadows(scene, 1)
+    const scout = explorer()
+    scene.add(scout.root)
+    let you = null
     loadTraveller(loader).then(t => {
       you = t.make({ look: 'pbr' }) // shaded like the street around him, not ink-and-paint
-      you.root.traverse(o => { if (o.isSkinnedMesh) o.material.map = aloha })
-      gear = makeGear(you) // fitted in his rest pose, so before the mixer first poses him
+      you.root.traverse(o => {
+        if (!o.isSkinnedMesh) return
+        o.material.map = aloha
+        o.material.roughness = 0.84
+        o.material.color.setScalar(0.76)
+        o.receiveShadow = true
+      })
       scene.add(you.root)
     })
     // A danced moment at the arcade: a soft pink light circling him while he moves.
@@ -541,7 +633,11 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
     scene.add(danceLight)
 
     const look = new THREE.Vector3(), cam = new THREE.Vector3(), dreamCam = new THREE.Vector3(), dreamLook = new THREE.Vector3()
-    let lastT = null, cue = ''
+    const motion = new THREE.Euler()
+    const dayFog = new THREE.Color('#b8deff'), daySun = new THREE.Color('#ffefd1')
+    const daySky = new THREE.Color('#e1efff'), dayBounce = new THREE.Color('#b3b481')
+    const grade = { bloom: 0.55, threshold: 0.87, vignette: 0.27, grain: 0.17 }
+    let lastT = null, cue = '', lastX = null, movedAt = -1
 
     /**
      * state: { p (0..1 through the chapter) }. Walk the coast (to the arcade), the wave, walk the blocks.
@@ -555,34 +651,45 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
       const dt = lastT === null ? 0 : Math.min(0.1, t - lastT)
       lastT = t
       U.uWaveT.value = t
-      // Past the whole neon set by 0.68, the skyline ~265 m out across the water too (the late wave^6 term).
+      // The late sixth-power term carries the wave through the skyline.
       // Reduced motion: one cut from the coast to the blocks.
       U.uWaveR.value = state.still ? (P < 0.62 ? 0 : 1e4) : wave <= 0 ? 0 : wave >= 1 ? 1e4 : 0.6 + 150 * Math.pow(wave, 1.5) + 250 * Math.pow(wave, 6)
-      U.uDay.value = ss(0.6, 0.78, P)
-      scene.fog.color.set('#5a3a66').lerp(new THREE.Color('#bfe0ff'), U.uDay.value)
-      sun.color.set('#ffb38a').lerp(new THREE.Color('#fff6e0'), U.uDay.value)
-      sun.intensity = 2.4 + U.uDay.value * 1.0
-      hemi.color.set('#b9a3ff').lerp(new THREE.Color('#e6f2ff'), U.uDay.value)
-      hemi.groundColor.set('#3a2a40').lerp(new THREE.Color('#6a8a50'), U.uDay.value)
-      hemi.intensity = 1.15 + U.uDay.value * 0.4
-      scene.environment = U.uDay.value > 0.5 ? envDay : envDusk
-      scene.environmentIntensity = U.uDay.value > 0.5 ? 1.0 : 1.2
-      drive.update(t, x)
+      boulevard.visible = U.uWaveR.value < 9000
+      landscape.visible = U.uWaveR.value > 0
+      U.uDay.value = state.still ? Number(landscape.visible) : ss(0.59, 0.71, P)
+      const day = U.uDay.value
+      scene.fog.color.set('#db8d97').lerp(dayFog, day)
+      scene.fog.near = 12 + 5 * day
+      scene.fog.far = 173 - 91 * day
+      sun.color.set('#ffa369').lerp(daySun, day)
+      sun.intensity = 3.15 - day * 0.55
+      hemi.color.set('#b4c6ff').lerp(daySky, day)
+      hemi.groundColor.set('#b5738a').lerp(dayBounce, day)
+      hemi.intensity = 1.72 + day * 0.73
+      scene.environment = day > 0.5 ? envDay : envDusk
+      scene.environmentIntensity = 1.25 - day * 0.54
+      grade.bloom = 0.6 - 0.36 * day
+      const streetLight = 1 - ss(0, 14, U.uWaveR.value)
+      cabinetLight.intensity = 14 * streetLight
+      drive.update(t, x, streetLight)
       // Traffic loops the street; its lights ride with it.
-      for (const car of traffic) {
+      headlights.count = 0
+      if (boulevard.visible) for (const car of traffic) {
         if (!car.g) continue
         // Loops -40..160: both ends far out of frame (behind the camera, or deep in the haze).
         const span = 200
         const cx = -40 + ((((car.x0 + car.lane.dir * car.speed * t) + 40) % span) + span) % span
         car.g.position.x = cx
         const d = car.lane.dir
+        headlights.setMatrixAt(headlights.count++, m4.makeTranslation(cx + d * 3.6, 0.024, car.lane.z))
         car.lights[0].position.set(cx + d * 2.05, 0.62, car.lane.z - 0.62)
         car.lights[1].position.set(cx + d * 2.05, 0.62, car.lane.z + 0.62)
         car.lights[2].position.set(cx - d * 2.1, 0.7, car.lane.z - 0.6)
         car.lights[3].position.set(cx - d * 2.1, 0.7, car.lane.z + 0.6)
       }
+      if (headlights.count) headlights.instanceMatrix.needsUpdate = true
       // Searchlights: each beam turns to face the camera, then sweeps side to side about its base.
-      for (const [k, b] of searchlights.entries()) {
+      if (boulevard.visible) for (const [k, b] of searchlights.entries()) {
         b.rotation.set(0, Math.atan2(camera.position.x - b.position.x, camera.position.z - b.position.z), 0)
         b.rotateZ(Math.sin(t * 0.35 + k * 2.1) * 0.6)
       }
@@ -593,37 +700,48 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
         shadows.side = castSide
         scene.traverse(o => {
           const side = o.isMesh && [o.material].flat()[0]?.userData?.waveSide
-          if (side) o.castShadow = side === castSide
+          if (side) {
+            o.userData.caster ??= o.castShadow
+            o.castShadow = o.userData.caster && side === castSide
+          }
         })
       }
 
       // The dance at the arcade, in a dreamy slow motion: the camera eases in, the light softens and blooms.
-      const dream = ss(0.5, 0.515, P) * (1 - ss(0.552, 0.566, P))
-      if (you) {
-        you.root.position.set(x, 0.02, 0)
-        const strut = walk1 > 0 && walk1 < 1 // a relaxed, unhurried walk on the coast
-        const trek = walk2 > 0 && walk2 < 1
-        const atArcade = P > 0.5 && P < 0.56
-        const jumping = P >= 0.575 && P < 0.62
-        const done = P > 0.95
-        const next = jumping ? 'Regular_Jump' : done ? 'Axe_Breathe_and_Look_Around' : atArcade ? 'Step_Hip_Hop_Dance' : strut ? 'Casual_Walk' : trek ? 'Walk' : 'Idle'
+      const dream = state.still ? 0 : ss(0.5, 0.515, P) * (1 - ss(0.552, 0.566, P))
+      const inBlocks = U.uWaveR.value > Math.hypot(ARCADE_X - x, ARCADE_Z) + 0.3
+      scout.root.visible = inBlocks
+      if (inBlocks) {
+        scout.pose(x, t, state.still, walk2 * 20)
+        if (!state.still) scout.root.position.y += 0.48 * Math.sin(ss(0.574, 0.63, P) * Math.PI)
+      }
+      if (lastX !== null && Math.abs(x - lastX) > 0.001) movedAt = t
+      lastX = x
+      const landing = inBlocks ? 1 - scout.root.position.y * 0.5 : 1
+      groundShade(0, x, inBlocks ? 0 : 0.1, 0, 1.38 * landing, 0.83 * landing)
+      if (you) you.root.visible = !inBlocks
+      if (you && !inBlocks) {
+        you.root.position.set(x, 0.11 - 0.1 * ss(0, 2, U.uWaveR.value), 0)
+        const strut = !state.still && t - movedAt < 0.18 && walk1 > 0 && walk1 < 1 // a relaxed, unhurried walk on the coast
+        const atArcade = !state.still && P > 0.5 && P < 0.56
+        const jumping = !state.still && P >= 0.575 && P < 0.62
+        const next = jumping ? 'Regular_Jump' : atArcade ? 'Step_Hip_Hop_Dance' : strut ? 'Casual_Walk' : 'Idle'
         if (next !== cue) {
           cue = next
-          you.play(you.actions[next] ? next : 'Idle', { fade: 0.35 })
+          you.play(you.actions[next] ? next : 'Idle', { fade: state.still ? 0 : 0.22 })
+        }
+        // A stride covers about 1.5 m. Scrubbing backwards reverses the footfalls too.
+        const stride = you.actions.Casual_Walk
+        if (strut && stride) {
+          stride.timeScale = 0
+          stride.time = ((x + 10) / 1.5 % 1) * you.duration('Casual_Walk')
         }
         if (you.actions.Step_Hip_Hop_Dance) you.actions.Step_Hip_Hop_Dance.timeScale = 0.72
-        const face = atArcade ? -0.35 : Math.PI / 2 // he dances turned to you, three-quarters
-        you.root.rotation.y += (face - you.root.rotation.y) * 0.1
+        const face = atArcade ? -0.54 : Math.PI / 2 // he dances turned to you, three-quarters
+        you.root.rotation.y += (face - you.root.rotation.y) * (state.still ? 1 : 0.1)
         you.mixer.update(dt)
-        // The gear goes on as the wave takes him, popping in over a third of a second.
-        const inBlocks = U.uWaveR.value > you.root.position.distanceTo(U.uWaveO.value) + 0.3
-        gear.k = THREE.MathUtils.clamp(gear.k + (inBlocks ? dt : -dt) * 3, 0, 1)
-        for (const g of gear.parts) {
-          g.visible = gear.k > 0
-          g.scale.setScalar(g.userData.scale * Math.max(1e-3, THREE.MathUtils.smoothstep(gear.k, 0, 1) * (1 + 0.25 * Math.sin(gear.k * Math.PI))))
-        }
       }
-      danceLight.intensity = dream * 16
+      danceLight.intensity = dream * 9
       danceLight.position.set(x + Math.sin(t * 1.3) * 1.3, 1.7, Math.cos(t * 1.3) * 1.3)
       // The creatures wander about their spots, legs swinging, turning the way they walk.
       if (U.uWaveR.value > 0)
@@ -647,7 +765,7 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
           p.copy(moteDir[i]).multiplyScalar(R * (0.96 + 0.06 * k)).add(U.uWaveO.value)
           p.y = Math.max(0.2, p.y) + k * 3
           const near = THREE.MathUtils.smoothstep(p.distanceTo(camera.position), 3.5, 7) * (you ? THREE.MathUtils.smoothstep(p.distanceTo(you.root.position), 3, 4.5) : 1)
-          m4.compose(p, q.setFromEuler(new THREE.Euler(k * 6, k * 4, 0)), s.setScalar((1 - k) * near))
+          m4.compose(p, q.setFromEuler(motion.set(k * 6, k * 4, 0)), s.setScalar((1 - k) * near))
           motes.setMatrixAt(i, m4)
         }
         motes.instanceMatrix.needsUpdate = true
@@ -655,119 +773,34 @@ export function createArcade(renderer, { loader, normalize, mobile = false }) {
       } else motes.visible = false
 
       // The block cabinet pops out as you walk on, top first, so it never stands beside the path ahead.
-      const cabK = cab.map((_, j) => ss(0.79 + j * 0.012, 0.805 + j * 0.012, P))
-      const gone = cabK.every(k => k >= 1)
-      // Written only while it moves, and once more to stand it back up when you scroll back before it.
-      if (cabK.some(k => k > 0 && k < 1) || (cabMoved && cabK.every(k => k <= 0))) {
-        cabK.forEach((k, j) => placeCab(j, (1 - k) * (1 + 0.25 * Math.sin(k * Math.PI))))
+      const cabK = THREE.MathUtils.clamp(P, 0.646, 0.697)
+      if (cabK !== cabProgress) {
+        for (let j = 0; j < cab.length; j++) {
+          const k = ss(0.646 + j * 0.009, 0.661 + j * 0.009, cabK)
+          placeCab(j, (1 - k) * (1 + 0.25 * Math.sin(k * Math.PI)))
+        }
         cabinetBlocks.instanceMatrix.needsUpdate = true
-        cabMoved = cabK.some(k => k > 0)
+        cabProgress = cabK
       }
-      cabinetBlocks.visible = !gone
+      cabinetBlocks.visible = cabK < 0.697 && !state.still
 
       // The third-person chase camera: behind and a little above, looking down the boulevard.
       camera.aspect = aspect
       camera.updateProjectionMatrix()
       const portrait = state.portrait ?? aspect < 0.85 // on the cinema's screen, framed for the phone it is seen on
-      cam.set(x - (portrait ? 7.5 : 5.2), portrait ? 3.6 : 2.5, portrait ? 2.6 : 1.9)
+      cam.set(x - (portrait ? 7.5 : 6.15 + 0.75 * day), portrait ? 3.05 : 2.3 + 0.06 * day, portrait ? 0.63 + 0.5 * day : 1.65)
       cam.lerp(dreamCam.set(x - (portrait ? 3.6 : 2.6), portrait ? 1.9 : 1.6, portrait ? 4.2 : 3.2), dream)
-      camera.position.lerp(cam, camera.position.lengthSq() ? 0.12 : 1)
-      look.set(x + 6, 1.5, -1.2).lerp(dreamLook.set(x, 1.15, 0), dream)
+      camera.position.copy(cam)
+      look.set(x + 6, portrait ? 1.22 : 1.34 + 0.48 * day, portrait ? -0.53 - 0.37 * day : -1.85).lerp(dreamLook.set(x, 1.15, 0), dream)
       camera.lookAt(look)
       // Dusk: the sun low behind the hotels, ahead of you; long shadows across the street.
-      sun.position.set(x + 30, 9 + U.uDay.value * 20, -18 + U.uDay.value * 40)
+      sun.position.set(x + 30 - 43 * day, 10 + day * 23, 5 + day * 7)
       sun.target.position.set(x + 4, 0, -2)
-      return { here: you ? you.root.position : look, dream, blocks: U.uWaveR.value > 1e3 }
+      return { here: inBlocks ? scout.root.position : you ? you.root.position : look, dream, grade, blocks: !boulevard.visible }
     }
 
     run = update
   })()
 
   return { scene, camera, update: (state, t, aspect) => (run ? run(state, t, aspect) : hold(state, aspect)), get built() { return !!run } }
-}
-
-/**
- * Block-world armour in the blocky game style, drawn in our own pixel palette: a gold helm (a box round
- * the whole head with a face opening) and an iron chestplate (a box round the torso, sleeves round the
- * upper arms), plus an axe with a stepped blade. Every face is a 16-pixel plate: a few flat shades, a
- * dark outline and a highlight row. Each piece is placed around him in his rest pose (metres; y up, his
- * front +z) and then parented to the bone it rides on. Returns the pieces, hidden, for update().
- */
-function makeGear(you) {
-  // armour: a 2px shaded bevel (right and bottom) and a rivet in each corner; visor: a dark slit along the bottom.
-  const plate = (pal, outline, highlight, { armour = false, visor = false } = {}) => {
-    const c = document.createElement('canvas')
-    c.width = c.height = 16
-    const g = c.getContext('2d')
-    for (let i = 0; i < 256; i++) {
-      g.fillStyle = pal[Math.floor((Math.abs(Math.sin(i * 12.9898 + pal.length) * 43758.5453) % 1) * pal.length)]
-      g.fillRect(i % 16, i >> 4, 1, 1)
-    }
-    g.fillStyle = highlight
-    g.fillRect(1, 1, 14, 1)
-    g.fillRect(1, 1, 1, 14)
-    g.fillStyle = outline
-    if (armour) {
-      g.globalAlpha = 0.7
-      g.fillRect(13, 1, 2, 14)
-      g.fillRect(1, 13, 12, 2)
-      g.globalAlpha = 1
-      for (const [x, y] of [[3, 3], [12, 3], [3, 12], [12, 12]]) g.fillRect(x, y, 1, 1)
-    }
-    if (visor) g.fillRect(0, 13, 16, 3)
-    g.strokeStyle = outline
-    g.lineWidth = 1
-    g.strokeRect(0.5, 0.5, 15, 15)
-    const t = new THREE.CanvasTexture(c)
-    t.magFilter = t.minFilter = THREE.NearestFilter
-    t.colorSpace = THREE.SRGBColorSpace
-    return t
-  }
-  const mat = (tex, metalness, roughness) => new THREE.MeshStandardMaterial({ map: tex, metalness, roughness, flatShading: true })
-  const GOLD = ['#f6d63c', '#e3b92c', '#cf9f22', '#fbe270'], IRON = ['#d6d6d6', '#bdbdbd', '#a6a6a6', '#e9e9e9']
-  const gold = mat(plate(GOLD, '#9a6c15', '#fff6a8', { armour: true }), 0.35, 0.55)
-  const brow = mat(plate(GOLD, '#9a6c15', '#fff6a8', { armour: true, visor: true }), 0.35, 0.55)
-  const iron = mat(plate(IRON, '#7b7b7b', '#f6f6f6', { armour: true }), 0.3, 0.6)
-  const blade = mat(plate(IRON, '#7b7b7b', '#f6f6f6'), 0.3, 0.6) // the axe's iron, unriveted
-  const ironDark = mat(plate(['#9a9a9a', '#8c8c8c', '#a8a8a8'], '#5e5e5e', '#c4c4c4'), 0.3, 0.6)
-  const steel = mat(plate(['#eef2f6', '#e2e6ea'], '#a9b0b8', '#ffffff'), 0.4, 0.45)
-  const wood = mat(plate(['#8a5a32', '#7a4e2a', '#9c6a3e'], '#4f3119', '#ad7c4c'), 0, 0.8)
-  const leather = mat(plate(['#4a2e1c', '#563622'], '#2e1c10', '#6b452c'), 0, 0.7)
-  const parts = []
-  const piece = (bone, material, [w, h, d], [x, y, z]) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
-    m.position.set(x, y, z)
-    m.castShadow = true
-    you.root.add(m)
-    parts.push([bone, m])
-  }
-  // Helm: a box round the head (head: x ±0.11, y 1.45..1.72, z ±0.13; the face at +z), open at the face.
-  piece('Head', gold, [0.3, 0.06, 0.33], [0, 1.75, 0]) // top
-  piece('Head', gold, [0.04, 0.26, 0.33], [-0.14, 1.6, 0]) // sides, down to the jaw
-  piece('Head', gold, [0.04, 0.26, 0.33], [0.14, 1.6, 0])
-  piece('Head', gold, [0.3, 0.28, 0.04], [0, 1.6, -0.165]) // back
-  piece('Head', brow, [0.3, 0.06, 0.04], [0, 1.69, 0.165]) // brow, the top of the face opening
-  piece('Head', gold, [0.05, 0.13, 0.04], [-0.115, 1.56, 0.165]) // cheeks, its sides
-  piece('Head', gold, [0.05, 0.13, 0.04], [0.115, 1.56, 0.165])
-  // Chestplate: a box round a loose shirt (torso: x ±0.2, y 0.98..1.36, z ±0.125) and sleeves round the
-  // upper arms (shoulder to elbow along x in the rest pose).
-  piece('Spine01', iron, [0.47, 0.39, 0.31], [0, 1.18, 0])
-  piece('Spine01', ironDark, [0.02, 0.33, 0.01], [0, 1.18, 0.16]) // the seam down the front
-  for (const [bone, sx] of [['LeftArm', 1], ['RightArm', -1]]) piece(bone, iron, [0.21, 0.16, 0.17], [sx * 0.275, 1.3, 0])
-  // Axe in the right fist (fist about x -0.7, y 1.26; its grip runs front to back), blade up.
-  piece('RightHand', wood, [0.035, 0.035, 0.62], [-0.7, 1.26, 0.1])
-  piece('RightHand', leather, [0.045, 0.045, 0.1], [-0.7, 1.26, -0.02]) // grip wrap
-  piece('RightHand', ironDark, [0.05, 0.06, 0.07], [-0.7, 1.26, 0.37]) // socket
-  piece('RightHand', blade, [0.03, 0.06, 0.08], [-0.7, 1.315, 0.37]) // the blade, widening in steps
-  piece('RightHand', blade, [0.03, 0.05, 0.12], [-0.7, 1.37, 0.37])
-  piece('RightHand', blade, [0.03, 0.04, 0.15], [-0.7, 1.415, 0.37])
-  piece('RightHand', steel, [0.032, 0.02, 0.16], [-0.7, 1.445, 0.37]) // the edge
-  piece('RightHand', ironDark, [0.03, 0.04, 0.04], [-0.7, 1.215, 0.37]) // back spike
-  you.root.updateMatrixWorld(true)
-  for (const [bone, m] of parts) {
-    you.bone(bone).attach(m)
-    m.userData.scale = m.scale.x // attach() folds the bone's scale in: pop relative to it
-    m.visible = false
-  }
-  return { k: 0, parts: parts.map(([, m]) => m) }
 }

@@ -73,6 +73,9 @@ const WINDOWS = PLACES.flatMap((P, k) => {
   return ROLES_AT[k].map((r, j) => ({ k, j, r, a: j ? s0 + ((s1 - s0) * j) / n : before, b: j < n - 1 ? s0 + ((s1 - s0) * (j + 1)) / n : after }))
 })
 
+/** Where a jump to one role lands, in p: once its block has risen (a place's first role: with the place's line, as landAt). */
+export const landRole = r => (w => (w ? (w.j ? w.a + 0.013 : landAt(w.k)) : null))(WINDOWS.find(w => w.r === r))
+
 // The frame is narrower than the film was composed for (16:10): widen the field part of the way, so the
 // sides aren't lost and nothing is stretched.
 const fit = (cam, aspect) => {

@@ -1,7 +1,10 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { loadTraveller, alohaLinear, sky } from './films/kit'
+import { sky } from './films/kit'
+import { footShadows } from './footShadows'
+import { costumeMaterial, portraitMesh, sculpt } from './villageFigures'
+import { designCompany } from './villageTroops'
 
 /*
  * Chapter Four, level 3: the village, as a base in a mobile base-builder. A bright grass plateau above
@@ -11,8 +14,8 @@ import { loadTraveller, alohaLinear, sky } from './films/kit'
  * barracks, a sky defence, the wall in runs, and the grand town hall in three lifts), and comes down
  * again if you scroll back. Villagers work the mines and the well; from the barracks on, a small troop
  * parade (a brawler, an archer, a giant, a wizard, an armoured knight) marches behind him and a small
- * dragon circles overhead. All of it is an original design built here from painted primitives merged per
- * building: no models, one shared material (and one glass), one painted ground.
+ * dragon circles overhead. Buildings use one vertex-painted material plus glass. The company
+ * has separate articulated limbs and sculpted heads with small expression maps.
  *
  * CONTRACT (world.js, timeline.js and levels.js rely on it; do not change the export or its signature)
  *   export function createVillage(renderer, { loader, normalize, mobile }) -> { scene, camera, update }
@@ -35,14 +38,12 @@ import { loadTraveller, alohaLinear, sky } from './films/kit'
  *     GRADE in levels.js ({ bloom, threshold, vignette, grain, scan }).
  *   Units: metres, y up, ground at y = 0, the traveller 1.72 m tall. The path runs along +x from x = 0;
  *   the camera sits on the +z side looking toward -z, so the set's "back" is -z. Camera: a
- *   PerspectiveCamera with a 40 degree vertical fov (the hall's lens).
+ *   PerspectiveCamera with a 29 degree vertical fov to compress the base in the overhead view.
  *   Budget: the whole frame is about 5.6 ms on the desktop GPU today; keep this scene within that:
  *   at most ~150 draw calls and ~400k triangles in view (instance repeats), one shadow-casting light
  *   (2048 map, 1024 on mobile), textures at most 2048 px, no allocation or geometry rebuilds in update().
- *   world.prepare() builds this while the reader is paused in the level before, then compiles it and
- *   draws it once at p = 0: anything hidden then (visible = false) is skipped and would compile mid-walk,
- *   so keep things that appear later in the scene, scaled to nothing, and add late-loading models to
- *   `scene` (prepare compiles again when the scene grows).
+ *   world.prepare() builds this while the reader is paused in the level before, then
+ *   uploads and compiles its materials in batches, including initially hidden meshes.
  *
  * The buildings pop on a spring toward 0 or 1, and which of the two is decided by p alone, so the
  * village is always the one p describes within half a second of the scroll resting (and at once under
@@ -66,7 +67,7 @@ const C = {
   stone: '#d3d8e1', stoneDark: '#a5adbd', stoneWarm: '#ece0c6', slate: '#7d889c',
   wood: '#c47a3a', woodDark: '#8a4f25', plank: '#eab066', plankDark: '#c58743', plaster: '#fcebc8',
   red: '#f04c3c', redDark: '#c6352a', blue: '#3f82ec', blueDark: '#2c5fc2', orange: '#f8953a', teal: '#2cbaa6',
-  gold: '#ffd12e', goldDark: '#e8a31a', mana: '#b84cff', manaHi: '#f0b8ff', iron: '#485166', ironLight: '#8c96aa', steel: '#cdd4df',
+  gold: '#ffcc17', goldDark: '#e78b09', mana: '#ff28c7', manaHi: '#ffb2f0', iron: '#485166', ironLight: '#8c96aa', steel: '#cdd4df',
   white: '#fff8ea', straw: '#f0c95a', glass: '#9fe3f7', glassDark: '#3b5c94', rock: '#a48d74', hat: '#ffbf1a',
   skin: ['#f6cfa8', '#e0a878', '#c98d5e', '#f2c097'], hair: ['#5a3a24', '#2e2420', '#b5763a', '#d9c7a0'],
   leaf: ['#62c64c', '#4ab24c', '#7ed650', '#42a658', '#9ade56', '#58bd46'],
@@ -135,17 +136,18 @@ function twoSided(g) {
   return out
 }
 
-/** One RoundedBoxGeometry per size, standing on y = 0: paint() reads it into a copy of its own, so it is shared. */
+/** Cache the unpainted prototype only. RoundedBoxGeometry is non-indexed, so paint and
+ * place would otherwise overwrite every earlier part of the same size, including its transform. */
 const ROUNDED = new Map()
 function rounded(w, h, d, seg, r) {
   const key = `${w},${h},${d},${seg},${r}`
   let g = ROUNDED.get(key)
   if (!g) ROUNDED.set(key, (g = new RoundedBoxGeometry(w, h, d, seg, r).translate(0, h / 2, 0)))
-  return g
+  return g.clone()
 }
 
 /** Collects painted parts and merges them into one mesh: a whole building is one draw call. */
-function builder(mat) {
+function builder(mat, costume = false) {
   let gs = []
   const place = (g, hex, x, y, z, o = {}) => {
     g = paint(g, hex, o)
@@ -153,6 +155,11 @@ function builder(mat) {
       M4.makeRotationFromEuler(EU.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ'))
       g.applyMatrix4(M4)
       g.attributes.aWave.applyMatrix3(M3.setFromMatrix4(M4))
+    }
+    if (costume) {
+      const finish = o.polish ?? (hex === C.gold || hex === C.goldDark ? 0.92 : 0.08)
+      g.deleteAttribute('aWave')
+      g.setAttribute('polish', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(finish), 1))
     }
     g.translate(x, y, z)
     gs.push(g)
@@ -188,7 +195,7 @@ function builder(mat) {
       M3.setFromMatrix4(M4)
       for (const g of made) {
         g.applyMatrix4(M4)
-        g.attributes.aWave.applyMatrix3(M3)
+        g.attributes.aWave?.applyMatrix3(M3)
         gs.push(g)
       }
       return b
@@ -197,7 +204,9 @@ function builder(mat) {
       const m = new THREE.Mesh(mergeGeometries(gs), mat)
       m.castShadow = shadow
       m.receiveShadow = true
-      m.frustumCulled = false // drawn from the first frame, so nothing uploads mid-walk
+      // Include the pennant's displacement in the static bounds, even at the frame edge.
+      m.geometry.computeBoundingSphere()
+      m.geometry.boundingSphere.radius += 0.5
       return m
     },
   }
@@ -230,12 +239,17 @@ function sunlit(mat, U) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 cp = vWp.xz * 0.055 + vec2(uT * 0.06, uT * 0.026);
         float cl = smoothstep(0.47, 0.68, vn(cp) * 0.65 + vn(cp * 2.3 + 7.1) * 0.35);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.75, 0.92), cl * 0.7);`)
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.68, 0.79, 0.99), cl * 0.49);
+        // Subtle surface detail in the landscape only. Moving pieces stay clean.
+        #ifdef USE_MAP
+          float facets = vh(floor(vWp.xz * 5.0));
+          diffuseColor.rgb *= 0.95 + 0.08 * facets;
+        #endif`)
   }
   return mat
 }
 
-export function createVillage(renderer, { loader, mobile = false }) {
+export function createVillage(renderer, { mobile = false }) {
   const scene = new THREE.Scene()
   scene.fog = new THREE.Fog('#eaf5ff', 60, 240)
   scene.add(sky({ top: '#2f86e6', mid: '#93cdfb', low: '#eef8ff', sunDir: new THREE.Vector3(-0.45, 0.5, 0.6), sun: '#fff3d0' }))
@@ -270,9 +284,10 @@ export function createVillage(renderer, { loader, mobile = false }) {
   }
   /** An arched plank door in a stone surround, facing +z. */
   const door = (b, x, y, z, w = 0.9, h = 1.3, frame = C.stoneWarm) => {
-    b.rbox(w + 0.34, h + w / 2 + 0.16, 0.14, x, y, z - 0.06, frame, { ao: 0.1, r: 0.06 })
+    b.rbox(w + 0.34, h + w / 2 + 0.16, 0.14, x, y, z - 0.087, frame, { ao: 0.1, r: 0.06 })
     b.box(w, h, 0.12, x, y, z, C.woodDark, { ao: 0.35 }).cyl(w / 2, w / 2, 0.12, x, y + h, z - 0.06, C.woodDark, { seg: 12, rx: Math.PI / 2, ao: 0 })
-    for (const f of [0.3, 0.72]) b.box(w + 0.02, 0.07, 0.15, x, y + h * f, z, C.iron, { ao: 0 })
+    for (const f of [0.3, 0.72]) b.box(w + 0.02, 0.07, 0.15, x, y + h * f, z + 0.035, C.iron, { ao: 0 })
+    for (const du of [-0.3, 0.3]) b.box(0.032, h + w * 0.31, 0.05, x + du * w, y, z + 0.045, '#60301d')
     b.box(0.05, h + w * 0.4, 0.14, x, y, z + 0.01, '#6e3d1c', { ao: 0 })
     b.ball(0.06, x + w * 0.3, y + h * 0.5, z + 0.1, C.gold, { ao: 0 })
   }
@@ -294,40 +309,86 @@ export function createVillage(renderer, { loader, mobile = false }) {
     }
   }
 
-  // ------------------------------------------------------------ the little people (peg figures)
-  const alive = [] // each: t => move one figure
-  /** A peg figure: a merged body and two arms that swing from the shoulder (the hand at the arm's foot). */
-  const peg = ({ fill, sleeve, hand, s = 1.12, armX = 0.27, armY = 0.76, armLen = 0.44, armR = 0.075, fist = 0.078, arm = null }) => {
-    const b = make()
+  // Workers and parade figures. Build at the same local scale so a shared set
+  // of joints can pose the villagers, the little scout and the heavyweights.
+  const alive = []
+  const costume = costumeMaterial()
+  const dress = () => builder(costume, true)
+  const figure = ({ fill, sleeve, hand, s = 1.12, armX = 0.29, armY = 0.76, armLen = 0.42, armR = 0.095, fist = 0.105, arm = null, boots = null, stance = 0.146, leggings = '#493345' }) => {
+    const part = boots ? dress : make
+    const b = part()
     fill(b)
     const g = new THREE.Group(), body = b.mesh()
     g.add(body)
+    if (b.face) body.add(b.face)
     const arms = [-1, 1].map(sx => {
-      const a = make()
-      a.cyl(armR, armR * 0.83, armLen, 0, -armLen, 0, sleeve, { seg: 7, ao: 0.15 }).ball(fist, 0, -armLen - 0.03, 0, hand, { detail: 1, ao: 0 })
+      const a = part()
+      // Continuous deltoid, biceps and bent elbow. The forearm narrows into the cuff.
+      const r = armR, len = armLen
+      a.geo(sculpt([
+        [-len, r * 0.7, r * 0.72, 0.04], [-len * 0.8, r, r * 0.98, 0.011],
+        [-len * 0.62, r * 1.03, r * 1.03, -0.008], [-len * 0.51, r * 0.86, r * 0.94, -0.023],
+        [-len * 0.34, r * 1.09, r * 1.16], [-len * 0.2, r * 1.22, r * 1.16],
+        [0, r * 1.17, r * 1.23], [r * 0.62, r * 0.89, r * 0.9], [r * 0.87, 0, 0],
+      ], 12), sleeve, 0, 0, 0)
+      a.rbox(fist * 1.67, fist * 1.81, fist * 1.93, 0, -len - fist * 1.17, 0.062, hand, { r: fist * 0.7, seg: 2, ao: 0.3 })
+      a.ball(fist * 0.54, -sx * fist * 0.65, -len - 0.007, 0.054 + fist * 0.77, hand, { sy: 1.21, rz: -sx * 0.49 })
+      if (boots) for (let finger = 0; finger < 3; finger++) {
+        a.ball(fist * 0.313, (finger - 1) * fist * 0.48, -len - fist * 0.56, 0.052 + fist * 0.8, hand, { sy: 1.31, ao: 0.32 })
+      }
       if (arm) arm(a, sx, -armLen - 0.03)
       const m = a.mesh({ shadow: false })
       m.position.set(sx * armX, armY, 0)
       g.add(m)
       return m
     })
+    const legs = boots && [-1, 1].map(sx => {
+      const a = part(), w = stance * 0.82
+      a.geo(sculpt([[-0.18, w * 0.74, 0.098, 0.012], [-0.04, w, 0.114, 0.018], [0.12, w * 1.19, 0.119]], 10), leggings, 0, 0, 0)
+      a.geo(sculpt([
+        [-0.318, w * 0.99, 0.173, 0.059], [-0.288, w, 0.174, 0.059],
+        [-0.224, w * 0.95, 0.15, 0.045], [-0.205, w * 0.82, 0.1],
+        [-0.159, w * 0.78, 0.097], [-0.078, w, 0.111],
+      ], 12), boots, 0, 0, 0, { polish: 0.37 })
+      a.geo(sculpt([[-0.32, 0, 0], [-0.32, w * 1.015, 0.179], [-0.282, w * 1.045, 0.182]], 12), '#332332', 0, 0, 0.063)
+      a.geo(sculpt([[-0.133, w, 0.119], [-0.074, w * 1.11, 0.13], [-0.061, w * 0.99, 0.118]], 12), boots, 0, 0, 0)
+      a.rbox(w * 0.42, 0.053, 0.034, sx * w * 0.45, -0.126, 0.109, C.gold, { r: 0.012 })
+      const foot = a.mesh({ shadow: false })
+      foot.position.set(sx * stance, 0.32, sx * 0.022)
+      g.add(foot)
+      return foot
+    })
     g.scale.setScalar(s)
-    return { g, body, l: arms[0], r: arms[1] }
+    return { g, body, legs, l: arms[0], r: arms[1] }
   }
-  const head = (b, skin, y = 1.02, r = 0.215) => b.ball(r, 0, y, 0, skin, { detail: 2, ao: 0.15 }).ball(0.03, -0.075, y + 0.02, r * 0.93, '#2a1d18', { detail: 0, ao: 0 }).ball(0.03, 0.075, y + 0.02, r * 0.93, '#2a1d18', { detail: 0, ao: 0 })
+  const portrait = (b, role, skin, y, r) => {
+    b.face = portraitMesh(role, skin, y, r)
+    for (const sx of [-1, 1]) {
+      b.ball(0.212 * r, sx * 0.986 * r, y - 0.055 * r, 0, skin, { sy: 1.36, sz: 0.68, ao: 0.26 })
+      b.ball(0.117 * r, sx * 1.02 * r, y - 0.019 * r, r * 0.117, '#cf745a', { sy: 1.38, sz: 0.28 })
+    }
+  }
   const villager = ({ tunic, hat = 'straw', hatColor = C.red, tool = null, both = null, s = 1.12 }) => {
     const skin = pick(C.skin), hair = pick(C.hair)
-    return peg({
-      s, sleeve: tunic, hand: skin,
+    return figure({
+      s: s * 1.12, sleeve: tunic, hand: skin,
       fill: b => {
         b.cyl(0.18, 0.32, 0.84, 0, 0, 0, tunic, { ao: 0.32 }).cyl(0.268, 0.285, 0.09, 0, 0.3, 0, C.woodDark, { ao: 0 })
         b.rbox(0.15, 0.1, 0.22, -0.11, 0, 0.2, C.woodDark, { ao: 0, r: 0.04 }).rbox(0.15, 0.1, 0.22, 0.11, 0, 0.2, C.woodDark, { ao: 0, r: 0.04 })
-        head(b, skin)
-        b.ball(0.222, 0, 1.06, -0.045, hair, { detail: 2, ao: 0.1 })
-        if (hat === 'straw') b.cone(0.44, 0.2, 0, 1.15, 0, C.straw, { seg: 12, ao: 0.25 })
-        else if (hat === 'cap') b.cyl(0.19, 0.23, 0.13, 0, 1.17, 0, hatColor).ball(0.05, 0, 1.3, 0, C.white, { detail: 0 })
-        else if (hat === 'hood') b.ball(0.25, 0, 1.03, -0.06, tunic, { detail: 2 })
-        else if (hat === 'scarf') b.ball(0.235, 0, 1.08, -0.03, hatColor, { detail: 2, sy: 0.8 })
+        portrait(b, 'worker', skin, 1.04, 0.255)
+        b.ball(0.281, 0, 1.09, -0.065, hair, { detail: 2, ao: 0.14 })
+        for (const side of [-1, 1]) b.ball(0.082, side * 0.239, 1.1, 0.048, hair, { sy: 1.68 })
+        b.box(0.33, 0.4, 0.08, 0, 0.22, 0.213, '#efe3ba')
+        b.box(0.13, 0.1, 0.05, 0, 0.34, 0.29, C.goldDark)
+        if (hat === 'straw') {
+          b.cone(0.44, 0.21, 0, 1.27, 0, C.straw, { seg: 14, ao: 0.25 })
+          b.cyl(0.14, 0.19, 0.11, 0, 1.39, 0, '#c77232', { seg: 10 })
+        } else if (hat === 'cap') {
+          b.ball(0.306, 0, 1.26, -0.018, hatColor, { sy: 0.6 })
+          b.rbox(0.51, 0.05, 0.33, 0, 1.22, 0.145, hatColor)
+          b.ball(0.08, 0, 1.32, 0.269, '#fff4a2', { glow: 1.45 })
+        } else if (hat === 'hood') b.ball(0.32, 0, 1.06, -0.1, tunic, { detail: 2 })
+        else if (hat === 'scarf') b.ball(0.3, 0, 1.26, -0.035, hatColor, { sy: 0.53 })
       },
       arm: (a, sx) => { if (both) both(a, sx); else if (tool && sx === 1) tool(a) },
     })
@@ -335,7 +396,7 @@ export function createVillage(renderer, { loader, mobile = false }) {
   // Tools, in the arm's own space: the hand is at (0, -0.47, 0), forward is +z.
   const pickaxe = a => a.box(0.05, 0.05, 0.86, 0, -0.5, 0.05, C.wood, { ao: 0 }).box(0.06, 0.62, 0.08, 0, -0.81, 0.86, C.ironLight, { ao: 0 }).cone(0.05, 0.16, 0, -0.5, 0.86, C.steel, { seg: 4, rx: 0, ao: 0 })
   const bow = a => a.geo(new THREE.TorusGeometry(0.46, 0.035, 4, 12, Math.PI * 0.8).rotateZ(-Math.PI * 0.4).rotateY(Math.PI / 2), C.woodDark, 0, -0.47, 0.06, { ao: 0 }).box(0.012, 0.86, 0.012, 0, -0.9, -0.08, C.white, { ao: 0 })
-  const bucket = a => a.cyl(0.14, 0.11, 0.22, 0, -0.76, 0, C.wood, { seg: 8 }).cyl(0.12, 0.12, 0.02, 0, -0.56, 0, C.mana, { seg: 8, ao: 0, glow: 1.6 })
+  const bucket = a => a.geo(new THREE.TorusGeometry(0.122, 0.015, 4, 8, Math.PI), C.iron, 0, -0.564, 0).cyl(0.14, 0.11, 0.22, 0, -0.76, 0, C.wood, { seg: 8 }).cyl(0.12, 0.12, 0.02, 0, -0.56, 0, C.mana, { seg: 8, ao: 0, glow: 1.6 })
 
   // ------------------------------------------------------------ the buildings he raises
   const pops = [] // { obj, at (the traveller's x that raises it), k, v, want, r }
@@ -367,6 +428,54 @@ export function createVillage(renderer, { loader, mobile = false }) {
     return m
   }
 
+  // Overlapping bands with a dark lip give even small roofs a readable silhouette.
+  const hipRoof = (b, w, d, y, height, z, count, colors) => {
+    for (let i = 0; i < count; i++) {
+      const radius = w * 0.7071 * (1 - i / count)
+      const lip = new THREE.CylinderGeometry(radius, radius * 0.99, 0.12, 4, 1, false, Math.PI / 4)
+      lip.scale(1, 1, d / w)
+      b.geo(lip, '#a63415', 0, y + i * height / count, z, { flat: true, ao: 0.18 })
+      const layer = new THREE.CylinderGeometry(Math.max(0, radius - w * 0.9 / count), radius, height / count + 0.12, 4, 1, false, Math.PI / 4)
+      layer.scale(1, 1, d / w).translate(0, height / count / 2, 0)
+      b.geo(layer, colors[i % colors.length], 0, y + i * height / count, z, { flat: true, ao: 0.24 })
+    }
+  }
+  const terra = ['#e45419', '#f7731d', '#ff8b28', '#ff952f']
+  // Resource yards. Bake each cluster into one building, including its footings,
+  // bracing, rivets and highlights. It rises as a unit alongside the main plots.
+  const depot = (x, z, at, elixir) => {
+    const b = make()
+    b.rbox(3.35, 0.24, 3.35, 0, 0, 0, '#707358')
+    b.rbox(3, 0.34, 3, 0, 0.16, 0, C.stoneWarm)
+    if (elixir) {
+      b.cyl(1.2, 1.35, 0.52, 0, 0.44, 0, C.iron, { seg: 8 })
+      b.cyl(1.35, 1.35, 0.17, 0, 0.79, 0, C.gold, { seg: 12 })
+      b.ball(1.26, 0, 1.86, 0, '#fa219c', { detail: 2, sy: 1.07, glow: 1.25, ao: 0.52 })
+      b.ball(0.32, -0.55, 2.56, 0.88, '#ffc6fa', { sy: 0.62, glow: 1.75 })
+      b.ball(0.13, -0.2, 2.8, 0.87, '#ffecff', { detail: 0, glow: 1.6 })
+      b.cyl(0.58, 0.8, 0.26, 0, 3.02, 0, C.gold, { seg: 12 })
+      b.cyl(0.35, 0.38, 0.32, 0, 3.28, 0, C.woodDark, { seg: 8 })
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        b.box(0.19, 1.54, 0.19, sx * 0.94, 0.36, sz * 0.94, C.iron)
+        b.ball(0.16, sx * 0.94, 1.9, sz * 0.94, C.gold, { detail: 0 })
+      }
+    } else {
+      b.cyl(1.57, 1.3, 1.2, 0, 0.45, 0, '#96522a', { seg: 8, flat: true })
+      for (const h of [0.6, 1.41]) b.cyl(1.6, 1.59, 0.22, 0, h, 0, C.iron, { seg: 8, flat: true })
+      for (let j = 0; j < 8; j++) {
+        const a = j * TAU / 8
+        b.box(0.28, 1.48, 0.3, 1.41 * Math.cos(a), 0.42, 1.41 * Math.sin(a), C.goldDark, { ry: -a })
+        b.ball(0.18, 1.41 * Math.cos(a), 1.87, 1.41 * Math.sin(a), C.gold, { detail: 0 })
+      }
+      coins(b, 0, 1.57, 0, 1.39)
+      for (let j = 0; j < 13; j++) {
+        const a = j * 2.4, r = Math.sqrt(j / 13)
+        b.box(0.43, 0.26, 0.58, r * Math.cos(a), 2.12 - r * r * 0.27, r * Math.sin(a), j % 3 ? '#ffbf0d' : '#fff168', { ry: a, glow: 1.19 })
+      }
+    }
+    pop(b.mesh(), x, z, at, { r: 2 })
+  }
+
   const build = {
     hut() {
       // The builder's hut: a plank cabin under an orange hip roof, his big hammer sign, bricks and planks.
@@ -376,7 +485,8 @@ export function createVillage(renderer, { loader, mobile = false }) {
       for (let i = 0; i < 4; i++) b.box(2.66, 0.05, 0.04, 0, 0.62 + i * 0.4, 1.26, C.plankDark, { ao: 0 })
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.rbox(0.32, 1.95, 0.32, sx * 1.3, 0.32, sz * 1.2, C.wood, { r: 0.08 })
       b.rbox(3.25, 0.24, 3.05, 0, 2.17, 0, C.woodDark, { r: 0.08, ao: 0 })
-      b.cone(2.4, 1.6, 0, 2.41, 0, C.orange, { seg: 4, turn: Math.PI / 4, ao: 0.12 }).ball(0.18, 0, 4.0, 0, C.gold, { ao: 0 })
+      hipRoof(b, 3.72, 3.5, 2.41, 1.63, 0, 4, terra)
+      b.ball(0.18, 0, 4.0, 0, C.gold, { ao: 0 })
       door(b, -0.45, 0.32, 1.27, 0.8, 1.15)
       windowAt(b, 0.66, 0.98, 1.27, { w: 0.6, h: 0.6 })
       b.sub(() => windowAt(b, 0, 0.98, 0, { w: 0.6, h: 0.6 }), -1.27, 0, 0, -Math.PI / 2)
@@ -407,6 +517,8 @@ export function createVillage(renderer, { loader, mobile = false }) {
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cyl(0.13, 0.13, 0.08, sx * 0.42, 0.24, 2.3 + sz * 0.24, '#2e3340', { seg: 8, rz: Math.PI / 2, ao: 0 })
       for (let i = 0; i < 6; i++) b.geo(new THREE.OctahedronGeometry(0.17, 0), C.gold, -0.3 + (i % 3) * 0.3, 0.74 + Math.floor(i / 3) * 0.1, 2.18 + Math.floor(i / 3) * 0.22, { ao: 0, glow: 1.15, ry: i })
       coins(b, 1.85, 0, 1.7, 0.55)
+      crate(b, -1.57, 0, 1.72, 0.65)
+      crate(b, -2.16, 0, 1.53, 0.47, -0.14)
       // The winch's A-frame on the mound's top.
       for (const sx of [-1, 1]) b.rbox(0.18, 2.0, 0.18, sx * 0.7, 1.35, -0.6, C.wood, { rz: sx * 0.22, r: 0.05 })
       b.rbox(1.8, 0.14, 0.14, 0, 3.25, -0.6, C.woodDark, { r: 0.04 })
@@ -442,7 +554,7 @@ export function createVillage(renderer, { loader, mobile = false }) {
       orb.frustumCulled = false
       m.add(orb)
       const lever = part(m, w => w.rbox(1.6, 0.14, 0.14, 0.55, -0.07, 0, C.woodDark, { r: 0.04 }).ball(0.12, 1.35, 0, 0, C.red, { ao: 0 }), -1.55, 2.05, 0.75)
-      const pumper = villager({ tunic: '#7b5bd6', hat: 'scarf', hatColor: '#ffcf4a', s: 1.1 })
+      const pumper = villager({ tunic: '#7b5bd6', hat: 'scarf', hatColor: '#ffcf4a', s: 1.1, tool: bucket })
       pumper.g.position.set(-1.2, 0, 2.05)
       pumper.g.rotation.y = Math.PI * 0.85
       m.add(pumper.g)
@@ -465,7 +577,11 @@ export function createVillage(renderer, { loader, mobile = false }) {
       for (const x of [-0.75, 0.75]) b.box(0.16, 1.72, 0.06, x, 0.3, 1.42, C.iron, { ao: 0 })
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.rbox(0.55, 0.55, 0.55, sx * 1.42, 1.62, sz * 1.32, C.gold, { r: 0.12, glow: 1.08 })
       b.rbox(3.1, 0.22, 2.9, 0, 2.0, 0, C.woodDark, { r: 0.08, ao: 0 })
-      coins(b, 0, 2.1, 0, 1.25)
+      coins(b, 0, 2.15, 0, 1.38)
+      for (let j = 0; j < 12; j++) {
+        const a = j * TAU / 12
+        b.cyl(0.23, 0.23, 0.28 + 0.12 * (j % 3), Math.cos(a) * 1.06, 2.15, Math.sin(a) * 0.97, j % 3 ? C.gold : '#fff065', { seg: 8, glow: 1.18 })
+      }
       b.rbox(0.44, 0.48, 0.16, 0, 0.85, 1.42, C.gold, { r: 0.08, glow: 1.1 }).geo(new THREE.TorusGeometry(0.15, 0.04, 5, 10, Math.PI), C.ironLight, 0, 1.32, 1.42, { ao: 0 }).box(0.08, 0.14, 0.04, 0, 0.95, 1.5, '#2a1d18', { ao: 0 })
       sack(b, 1.9, 0, 1.4, 0.9, '#e6c76a')
       sack(b, -1.85, 0, 1.5, 0.8, '#e6c76a')
@@ -636,12 +752,17 @@ export function createVillage(renderer, { loader, mobile = false }) {
       for (let i = 0; i <= 4; i++) b.rbox(0.16, 2.3, 0.24, -4.1, 0.34, -3.5 + i * 1.6, C.woodDark, { r: 0.05, ao: 0.1 })
       for (let i = 0; i < 6; i++) windowAt(b, -3.33 + i * (8 / 6), 1.05, 3.05, { w: 0.6, h: 0.7, glass: '#ffd98a', glow: 1.25 })
       b.rbox(9.8, 0.26, 8.0, 0, 2.64, -0.3, C.redDark, { r: 0.08, ao: 0 })
-      b.cone(6.95, 2.9, 0, 2.9, -0.3, C.red, { seg: 4, turn: Math.PI / 4, sz: 0.82, ao: 0.15 })
+      hipRoof(b, 10.65, 8.8, 2.92, 3.05, -0.3, 5, terra)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const px = sx * 4.25, pz = sz * 3.14 - 0.3
+        b.rbox(0.68, 2.68, 0.68, px, 0, pz, '#583022')
+        b.rbox(0.84, 0.42, 0.84, px, 2.22, pz, C.gold)
+      }
       for (const sx of [-1, 1]) {
         b.box(1.4, 0.1, 0.1, sx * 2.2, 0.02, 3.5, C.gold, { ao: 0 })
         b.banner(1.2, 0.4, sx * 2.2, 0, 3.5, C.white, { total: 2.4, amp: 0.3 }).banner(1.2, 1.7, sx * 2.2, -0.4, 3.5, C.blue, { from: 0.4, total: 2.4, amp: 0.3 })
         b.pennant(0.6, 1.2, sx * 2.2, -2.1, 3.5, C.blue, { rz: -Math.PI / 2, wave: () => 0.3 }) // its pointed foot
-        b.ball(0.2, sx * 2.2, -1.3, 3.56, C.gold, { ao: 0 })
+        b.geo(new THREE.OctahedronGeometry(0.29).scale(1, 1.36, 0.33), C.gold, sx * 2.2, -1.26, 3.55, { ao: 0, wave: () => 0.12 })
       }
       pop(b.mesh(), x, z, at + 3, { y: 3.8, r: 6.5 })
       yield
@@ -655,16 +776,24 @@ export function createVillage(renderer, { loader, mobile = false }) {
       b.rbox(3.4, 0.3, 3.4, 0, 10.4, -0.8, C.gold, { r: 0.08, ao: 0 })
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.rbox(0.36, 1.7, 0.36, sx * 1.3, 10.7, -0.8 + sz * 1.3, C.stoneWarm, { r: 0.08 })
       b.cone(0.55, 0.8, 0, 11.0, -0.8, C.gold, { seg: 12, ao: 0.1 }).ball(0.16, 0, 10.95, -0.8, C.goldDark, { ao: 0 })
-      b.rbox(3.6, 0.3, 3.6, 0, 12.4, -0.8, C.blueDark, { r: 0.08, ao: 0 })
-      b.cone(2.75, 2.6, 0, 12.7, -0.8, C.blue, { seg: 4, turn: Math.PI / 4, ao: 0.15 }).ball(0.28, 0, 15.3, -0.8, C.gold, { ao: 0 })
-      b.cyl(0.06, 0.06, 2.6, 0, 15.3, -0.8, C.woodDark, { seg: 5 }).pennant(3.0, 1.15, 0, 17.4, -0.8, C.blue, { amp: 0.45 })
+      b.rbox(3.85, 0.38, 3.85, 0, 12.4, -0.8, '#643125', { r: 0.08, ao: 0 })
+      hipRoof(b, 4.25, 4.25, 12.78, 2.38, -0.8, 4, terra)
+      b.ball(0.28, 0, 15.3, -0.8, C.gold, { ao: 0 })
+      b.cyl(0.07, 0.07, 2.5, 0, 15.3, -0.8, C.woodDark, { seg: 5 }).pennant(3.2, 1.25, 0, 17.25, -0.8, C.red, { amp: 0.45 })
       for (const sx of [-1, 1]) {
         b.cyl(1.05, 1.12, 6.6, sx * 4.5, 0.8, 3.0, C.stone, { seg: 14 }).cyl(1.28, 1.12, 0.45, sx * 4.5, 7.4, 3.0, C.stoneWarm, { seg: 14, ao: 0 })
         b.cyl(1.3, 1.3, 0.16, sx * 4.5, 7.85, 3.0, C.gold, { seg: 14, ao: 0 })
-        b.cone(1.5, 2.5, sx * 4.5, 8.0, 3.0, C.blue, { seg: 14, ao: 0.15 }).ball(0.2, sx * 4.5, 10.5, 3.0, C.gold, { ao: 0 })
+        b.cyl(1.24, 1.24, 0.22, sx * 4.5, 8, 3, C.iron, { seg: 12 })
+        for (let j = 0; j < 8; j++) {
+          const a = j * Math.PI / 4
+          b.box(0.62, 0.6, 0.48, sx * 4.5 + 1.02 * Math.sin(a), 8.2, 3.0 + 1.02 * Math.cos(a), C.stoneWarm, { ry: a })
+        }
+        for (const y of [1.3, 4.3, 6.9]) b.cyl(1.16, 1.16, 0.2, sx * 4.5, y, 3, C.slate, { seg: 14 })
         b.box(0.42, 0.9, 0.1, sx * 4.5, 5.4, 4.1, C.glassDark, { ao: 0.2 }).box(0.42, 0.9, 0.1, sx * 4.5, 2.6, 4.12, '#ffd98a', { ao: 0.2, glow: 1.25 })
       }
-      pop(b.mesh(), x, z, at + 6, { r: 6.5 })
+      const tower = pop(b.mesh(), x, z, at + 6, { r: 6.5 })
+      // Low, broad keep. The lookout sits down in the roof instead of looming over it.
+      tower.obj.geometry.scale(1, 0.91, 1)
     },
     *walls() { // a job a run
       // Chunky stone wall lengths with bigger posts at every joint, round the whole base, raised in runs.
@@ -672,11 +801,15 @@ export function createVillage(renderer, { loader, mobile = false }) {
         const b = make(), len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 1.7))
         for (let i = 0; i < n; i++) {
           const cx = -len / 2 + (i + 0.5) * (len / n)
-          b.rbox(len / n - 0.04, 1.15, 0.8, cx, 0, 0, i % 2 ? '#c9cfd9' : '#d6dae2', { r: 0.14, ao: 0.3 })
+          b.box(len / n, 0.54, 1.12, cx, 0, 0, '#555565', { ao: 0.48 })
+          b.rbox(len / n - 0.04, 0.76, 0.95, cx, 0.47, 0, i % 2 ? '#8a8491' : '#a19aa0', { r: 0.12, ao: 0.34 })
+          b.box(len / n - 0.04, 0.16, 0.97, cx, 1.08, 0, '#de8945')
         }
         for (let i = 0; i <= n; i++) {
           const cx = -len / 2 + i * (len / n)
-          b.rbox(0.98, 1.5, 0.98, cx, 0, 0, '#a2abbc', { r: 0.18, ao: 0.3 }).rbox(1.04, 0.2, 1.04, cx, 1.46, 0, '#8d97aa', { r: 0.08, ao: 0 })
+          b.rbox(0.9, 1.53, 1.17, cx, 0, 0, '#595465', { r: 0.12, ao: 0.38 })
+          b.box(0.98, 0.2, 1.2, cx, 1.26, 0, C.goldDark)
+          b.rbox(1.02, 0.37, 1.25, cx, 1.45, 0, '#918890', { r: 0.08, ao: 0.32 })
         }
         pop(b.mesh(), (ax + bx) / 2, (az + bz) / 2, at, { ry: Math.atan2(-(bz - az), bx - ax), r: len / 2 })
       }
@@ -688,6 +821,16 @@ export function createVillage(renderer, { loader, mobile = false }) {
         yield run(a, BZ0, c, BZ0, a - 1 + i * 1.2)
         yield run(a, BZ1, c, BZ1, a + 1 + i * 1.2)
       }
+      // Secondary enclosures separate the resource yards while leaving the path open.
+      yield run(4, -12.4, 15.2, -12.4, 3)
+      yield run(18.8, -12.4, 29.5, -12.4, 9)
+      yield run(15.5, -22.8, 15.5, -13.1, 5)
+      yield run(22, -22.8, 22, -13.1, 10)
+      yield run(29.6, -22.8, 29.6, -4, 18)
+      yield run(30, -4, 35.4, -4, 21)
+      yield run(39.8, -4, 44.5, -4, 26)
+      yield run(44.5, -22.8, 44.5, -4, 27)
+      yield run(45, -11.3, 57.9, -11.3, 34)
       yield run(BX1, BZ0, BX1, gz1 - G, 47)
       run(BX1, gz1 + G, BX1, BZ1, 49)
     },
@@ -705,83 +848,7 @@ export function createVillage(renderer, { loader, mobile = false }) {
     },
   }
 
-  // ------------------------------------------------------------ the troops: original toon figures
-  const brawler = () => {
-    const skin = '#e3a777'
-    return peg({
-      s: 1.18, sleeve: skin, hand: skin, armX: 0.37, armY: 0.9, armLen: 0.4, armR: 0.095, fist: 0.14,
-      fill: b => {
-        for (const sx of [-1, 1]) b.rbox(0.2, 0.14, 0.3, sx * 0.13, 0, 0.04, '#5a3420', { r: 0.05, ao: 0 })
-        b.cyl(0.28, 0.3, 0.38, 0, 0.08, 0, '#2f5fb8', { seg: 10 }).cyl(0.31, 0.31, 0.09, 0, 0.42, 0, '#5a3420', { seg: 10, ao: 0 }).rbox(0.14, 0.12, 0.06, 0, 0.41, 0.3, C.gold, { r: 0.02, ao: 0 })
-        b.cyl(0.36, 0.28, 0.5, 0, 0.5, 0, '#b65a26', { seg: 10, ao: 0.1 }).box(0.2, 0.42, 0.06, 0, 0.54, 0.3, skin, { ao: 0 })
-        head(b, skin, 1.12, 0.21)
-        b.cyl(0.215, 0.215, 0.07, 0, 1.16, 0, C.teal, { seg: 12, ao: 0 }).box(0.06, 0.24, 0.04, 0.05, 0.98, -0.22, C.teal, { rz: 0.3, ao: 0 })
-        for (const [x, z, r] of [[0, 0, 0], [-0.1, -0.05, -0.4], [0.1, -0.05, 0.4]]) b.cone(0.09, 0.2, x, 1.28, z, '#2e2420', { seg: 5, rz: r, ao: 0 })
-        b.box(0.17, 0.035, 0.03, 0, 1.17, 0.205, '#2e2420', { ao: 0 })
-      },
-      arm: (a, sx, hy) => a.cyl(0.1, 0.1, 0.07, 0, hy + 0.08, 0, '#5a3420', { seg: 7, ao: 0 }),
-    })
-  }
-  const archer = () => {
-    const skin = '#f2c097'
-    return peg({
-      s: 1.08, sleeve: '#3d9a52', hand: skin,
-      fill: b => {
-        for (const sx of [-1, 1]) b.rbox(0.14, 0.1, 0.22, sx * 0.11, 0, 0.2, '#5a3420', { r: 0.04, ao: 0 })
-        b.cyl(0.17, 0.28, 0.84, 0, 0, 0, '#3d9a52', { ao: 0.3 }).cyl(0.255, 0.27, 0.08, 0, 0.32, 0, '#5a3420', { ao: 0 })
-        head(b, skin)
-        b.ball(0.25, 0, 1.04, -0.06, '#2c7a3e', { detail: 2 }).cone(0.12, 0.3, 0, 1.06, -0.3, '#2c7a3e', { seg: 6, rx: -2.2, ao: 0 })
-        b.cyl(0.08, 0.08, 0.6, 0.12, 0.4, -0.27, C.wood, { seg: 7, rz: -0.35 })
-        for (let i = 0; i < 3; i++) b.cone(0.045, 0.14, 0.33 + i * 0.04, 0.95 + i * 0.02, -0.25 + (i - 1) * 0.05, C.red, { seg: 4, rz: -0.35, ao: 0 })
-      },
-      arm: (a, sx) => sx === -1 && bow(a),
-    })
-  }
-  const giant = () => {
-    const skin = '#e8b086'
-    return peg({
-      s: 1.85, sleeve: skin, hand: skin, armX: 0.4, armY: 0.82, armLen: 0.42, armR: 0.1, fist: 0.14,
-      fill: b => {
-        for (const sx of [-1, 1]) b.rbox(0.2, 0.14, 0.3, sx * 0.14, 0, 0.05, '#6b3f20', { r: 0.05, ao: 0 })
-        b.cyl(0.3, 0.42, 0.88, 0, 0, 0, '#c99a5c', { seg: 12, ao: 0.3 }).cyl(0.36, 0.38, 0.08, 0, 0.36, 0, '#8a5a2a', { seg: 12, ao: 0 })
-        b.box(0.1, 0.7, 0.05, 0, 0.42, 0.3, '#8a5a2a', { rz: 0.6, ao: 0 })
-        head(b, skin, 1.08, 0.24)
-        b.ball(0.18, 0, 0.98, 0.13, '#8a4f25', { sy: 1.05, ao: 0 }).box(0.24, 0.05, 0.04, 0, 1.14, 0.225, '#5a3420', { ao: 0 })
-        for (const sx of [-1, 1]) b.ball(0.06, sx * 0.24, 1.07, 0, skin, { detail: 0, ao: 0 })
-      },
-      arm: (a, sx, hy) => sx === 1 && a.cyl(0.06, 0.15, 0.95, 0, hy, -0.05, C.wood, { seg: 7, rx: Math.PI / 2, ao: 0 }).ball(0.15, 0, hy, 0.9, C.wood, { detail: 1, ao: 0 }).cone(0.05, 0.12, 0.12, hy, 0.75, C.steel, { seg: 4, rz: -Math.PI / 2, ao: 0 }),
-    })
-  }
-  const wizard = () => {
-    const skin = '#f6cfa8', robe = '#4b4fd0', hat = '#2b2878'
-    return peg({
-      s: 1.1, sleeve: robe, hand: skin, armR: 0.085,
-      fill: b => {
-        b.cyl(0.14, 0.37, 0.96, 0, 0, 0, robe, { seg: 12, ao: 0.3 }).cyl(0.375, 0.38, 0.08, 0, 0, 0, C.gold, { seg: 12, ao: 0 }).cyl(0.2, 0.22, 0.06, 0, 0.62, 0, C.gold, { seg: 12, ao: 0 })
-        head(b, skin, 1.08, 0.2)
-        b.cone(0.15, 0.4, 0, 1.0, 0.13, C.white, { seg: 8, rx: Math.PI, ao: 0 })
-        b.cyl(0.34, 0.34, 0.04, 0, 1.2, 0, hat, { seg: 14, ao: 0 }).cyl(0.2, 0.2, 0.07, 0, 1.24, 0, C.gold, { seg: 12, ao: 0 })
-        b.cone(0.2, 0.62, 0, 1.24, 0, hat, { seg: 10, rx: -0.2, ao: 0.1 })
-      },
-      arm: (a, sx, hy) => sx === 1 && a.cyl(0.03, 0.03, 1.55, 0, hy - 0.62, 0.1, C.woodDark, { seg: 6, ao: 0 }).ball(0.12, 0, hy + 0.98, 0.1, '#7ff0ff', { glow: 2.4, ao: 0 }),
-    })
-  }
-  const knight = () => {
-    const steel = C.steel
-    return peg({
-      s: 1.15, sleeve: steel, hand: C.ironLight, armR: 0.085, fist: 0.09,
-      fill: b => {
-        for (const sx of [-1, 1]) b.rbox(0.15, 0.12, 0.24, sx * 0.11, 0, 0.2, C.ironLight, { r: 0.04, ao: 0 })
-        b.cyl(0.21, 0.3, 0.86, 0, 0, 0, steel, { seg: 12, ao: 0.3 }).rbox(0.3, 0.48, 0.06, 0, 0.3, 0.26, C.red, { r: 0.02, ao: 0 }).cyl(0.275, 0.29, 0.08, 0, 0.32, 0, C.gold, { seg: 12, ao: 0 })
-        for (const sx of [-1, 1]) b.ball(0.13, sx * 0.25, 0.8, 0, '#b7bfcc', { sy: 0.7, ao: 0 })
-        b.ball(0.235, 0, 1.06, 0, '#dce2ea', { detail: 2, ao: 0.1 }).box(0.3, 0.05, 0.06, 0, 1.06, 0.21, '#1f2430', { ao: 0 }).box(0.05, 0.3, 0.05, 0, 0.92, 0.22, '#aeb6c4', { ao: 0 })
-        b.ball(0.1, 0, 1.36, -0.06, C.red, { sy: 1.6, sz: 1.8, ao: 0 })
-      },
-      arm: (a, sx, hy) => sx === -1
-        ? a.cyl(0.3, 0.3, 0.06, -0.07, hy + 0.12, 0.05, '#2f63c8', { seg: 16, rz: Math.PI / 2, ao: 0 }).cyl(0.33, 0.33, 0.04, -0.06, hy + 0.12, 0.05, C.gold, { seg: 16, rz: Math.PI / 2, ao: 0 }).ball(0.08, -0.14, hy + 0.12, 0.05, C.gold, { ao: 0 })
-        : a.box(0.05, 0.08, 0.75, 0, hy, 0.4, '#eef2f8', { ao: 0 }).box(0.24, 0.05, 0.06, 0, hy - 0.005, 0.05, C.gold, { ao: 0 }),
-    })
-  }
+  const { knight, brawler, archer, wizard, giant, traveller } = designCompany(figure, portrait, C)
   /** The small dragon: green with a gold belly and orange wings that flap. */
   const dragon = () => {
     const g = new THREE.Group(), green = '#2fb37f', b = make()
@@ -864,6 +931,22 @@ export function createVillage(renderer, { loader, mobile = false }) {
       blob(x, z, w + 1.2, d + 1.2, 'rgba(70,130,40,0.22)', 1.6)
       blob(x, z, w + 0.4, d + 0.4, 'rgba(60,120,40,0.28)', 1.1)
     }
+    // The grass darkens towards the foot of the walls.
+    for (const z of [BZ0, BZ1]) {
+      blob(31, z, 57, 2.1, 'rgba(27,77,28,0.4)')
+      blob(31, z, 57, 2.9, 'rgba(53,87,27,0.17)')
+    }
+    // Worn connecting paths between the gates, workshops and resource yards.
+    for (const [x, z, w, d] of Object.values(SITES)) {
+      if (z > 0 || z < -14) continue
+      const start = z + d * 0.43, stop = pathZ(x)
+      blob(x, (stop + start) / 2, Math.min(3.4, w * 0.48), stop - start + 0.7, '#beab61', 0.5)
+      blob(x, (stop + start) / 2, Math.min(2.9, w * 0.39), stop - start + 0.7, '#eed091', 0.5)
+      for (let i = 0; i < 32; i++) {
+        const dx = Math.cos(i * 42) * Math.min(0.9, w * 0.13)
+        blob(x + dx, start + (stop - start) * i / 32, 0.32, 0.21, STONES[i % 4], 0.09)
+      }
+    }
     // The road.
     g.lineJoin = 'round'
     for (const [w, ink] of [[4.0, 'rgba(110,170,60,0.5)'], [3.1, EDGE], [2.5, SAND]]) {
@@ -904,7 +987,7 @@ export function createVillage(renderer, { loader, mobile = false }) {
     const m = new THREE.InstancedMesh(geo, MAT, n)
     m.castShadow = shadow
     m.receiveShadow = true
-    m.frustumCulled = false
+    m.frustumCulled = false // the animated dust changes its bounds
     return m
   }
   const setAt = (m, i, x, y, z, sx, sy = sx, sz = sx, ry = 0, color = null, lift = 1) => {
@@ -940,6 +1023,20 @@ export function createVillage(renderer, { loader, mobile = false }) {
       scene.add(ground)
     },
     build.walls,
+    function* yards() {
+      yield depot(6.4, -16, -1, true)
+      yield depot(18.6, -20.5, 4, true)
+      yield depot(25.7, -14.6, 8, false)
+      yield depot(10.1, 4.55, 1, false)
+      yield depot(20.2, 4.5, 10, true)
+      yield depot(25.3, 4.5, 15, true)
+      yield depot(33.0, -19.8, 22, false)
+      yield depot(42.0, -19.8, 24, true)
+      yield depot(54.1, -7.1, 30, false)
+      yield depot(54.2, -19.5, 35, true)
+      yield depot(48.1, -13.9, 33, false)
+      yield depot(51.5, 4.3, 41, true)
+    },
     () => { build.gate(BX0, -1); build.gate(BX1, 50) },
     () => {
       // Torches along the road, rocks outside, a builder's stakes at the corners of every plot to be raised.
@@ -959,18 +1056,35 @@ export function createVillage(renderer, { loader, mobile = false }) {
         b.cyl(0.05, 0.05, 0.7, x + sx * (w / 2 - 0.9), 0, z + sz * (d / 2 - 0.9), C.plank, { seg: 5, ao: 0 }).ball(0.09, x + sx * (w / 2 - 0.9), 0.72, z + sz * (d / 2 - 0.9), C.red, { detail: 0, ao: 0 })
       }
       // A few flower beds and topiary inside the walls, off the plots.
-      for (const [x, z] of [[5.6, -19.5], [31.4, -20.6], [42.6, -21], [56.6, -4.4], [21.8, 4.6], [38.6, 4.8], [52.4, 4.8], [5.4, 4.4]]) {
+      for (const [x, z] of [[5.6, -19.5], [31.4, -20.6], [42.6, -21], [56.6, -4.4], [17.7, 4.8], [33.8, 4.8], [54.8, 4.8], [5.4, 4.4]]) {
         b.rbox(1.6, 0.3, 1.0, x, 0, z, C.woodDark, { r: 0.08 }).ball(0.42, x - 0.4, 0.3, z, '#4ab24c', { ao: 0.25 }).ball(0.42, x + 0.4, 0.3, z, '#58bd46', { ao: 0.25 })
         for (let i = 0; i < 5; i++) b.ball(0.1, x - 0.6 + i * 0.3, 0.62, z + 0.25 * ((i % 2) * 2 - 1) * 0.6, pick(['#ff8fb4', '#ffe25a', '#ffffff', '#c9a2ff']), { detail: 0, ao: 0 })
       }
       scene.add(b.mesh())
     },
     () => {
+      // A bank of stepped evergreens closes the horizon behind the walls. All
+      // layers share one geometry, including the deep underside of each bough.
+      const b = make()
+      b.cyl(0.22, 0.35, 1.8, 0, 0, 0, '#6a412d', { seg: 6 })
+      for (let i = 0; i < 3; i++) {
+        b.cone(1.95 - i * 0.42, 2.75 - i * 0.18, 0, 0.72 + i * 1.16, 0, ['#14744c', '#249746', '#66bd42'][i], { seg: 8, flat: true, ao: 0.55 })
+      }
+      const grove = instanced(b.mesh().geometry, 43, { shadow: true })
+      for (let i = 0; i < 43; i++) {
+        const x = -4 + (i % 22) * 3.36 + (i >= 22 ? 1.4 : 0)
+        const z = (i < 22 ? -25.5 : -28.1) + Math.sin(3.9 * i) * 0.8
+        const s = 0.81 + 0.42 * Math.abs(Math.sin(5.2 * i)) + (i >= 22 ? 0.51 : 0)
+        setAt(grove, i, x, -0.2, z, s, s, s, i * 1.3)
+      }
+      scene.add(grove)
+    },
+    () => {
       // Round trees and bushes outside the walls: one canopy, one trunk, instanced.
       const cb = make()
-      cb.ball(1, 0, 0, 0, '#ffffff', { detail: 2, ao: 0.42 }).ball(0.7, 0.62, -0.2, 0.3, '#ffffff', { ao: 0.42 }).ball(0.62, -0.58, -0.12, -0.34, '#ffffff', { ao: 0.42 }).ball(0.55, 0.12, 0.56, -0.2, '#f4ffe6', { ao: 0.3 })
+      cb.ball(1, 0, 0, 0, '#ffffff', { detail: 1, ao: 0.42 }).ball(0.7, 0.62, -0.2, 0.3, '#ffffff', { ao: 0.42 }).ball(0.62, -0.58, -0.12, -0.34, '#ffffff', { ao: 0.42 }).ball(0.55, 0.12, 0.56, -0.2, '#f4ffe6', { ao: 0.3 })
       const canopyGeo = cb.mesh().geometry
-      const N = mobile ? 46 : 88, BUSH = mobile ? 26 : 50
+      const N = mobile ? 40 : 60, BUSH = mobile ? 20 : 32
       const canopy = instanced(canopyGeo, N + BUSH, { shadow: true })
       const trunk = instanced(paint(new THREE.CylinderGeometry(0.6, 1, 1, 7, 1, true).translate(0, 0.5, 0), '#8f5d38', { ao: 0.3 }), N, { shadow: true })
       for (let i = 0; i < N; i++) {
@@ -1016,8 +1130,8 @@ export function createVillage(renderer, { loader, mobile = false }) {
         setAt(tufts, i, x, 0, z, 0.8 + rnd() * 0.9, undefined, undefined, rnd() * 6.3, pick(['#6cc24a', '#a6e060', '#58b043', '#8ed455']))
       }
       const pb = make()
-      pb.ball(1, 0, 0, 0, '#ffffff', { detail: 2, ao: 0.16 }).ball(0.72, 0.8, -0.1, 0.2, '#ffffff', { detail: 2, ao: 0.16 }).ball(0.64, -0.78, -0.14, -0.1, '#ffffff', { detail: 2, ao: 0.16 }).ball(0.6, 0.2, 0.3, -0.5, '#ffffff', { detail: 1, ao: 0.1 })
-      const RING = mobile ? 40 : 70, FAR = 16
+      pb.ball(1, 0, 0, 0, '#ffffff', { ao: 0.16 }).ball(0.72, 0.8, -0.1, 0.2, '#ffffff', { ao: 0.16 }).ball(0.64, -0.78, -0.14, -0.1, '#ffffff', { ao: 0.16 }).ball(0.6, 0.2, 0.3, -0.5, '#ffffff', { ao: 0.1 })
+      const RING = mobile ? 24 : 32, FAR = 8
       const puffs = instanced(pb.mesh().geometry, RING + FAR)
       for (let i = 0; i < RING; i++) {
         const a = (i / RING) * Math.PI * 2 + rnd() * 0.05, co = Math.cos(a), si = Math.sin(a), out = 1.04 + rnd() * 0.16, r = 5 + rnd() * 5
@@ -1057,7 +1171,16 @@ export function createVillage(renderer, { loader, mobile = false }) {
     },
     () => {
       // The troops who march behind him once the barracks is up, and the dragon over them.
-      troops = [knight(), brawler(), archer(), wizard(), giant()].map((v, i) => ({ v, gap: 2.6 + i * 1.75 + (i === 4 ? 0.6 : 0), s: v.g.scale.x, ph: i * 1.3 }))
+      // Walking gap, narrow-frame rank and row, wide-frame depth, facing and gesture.
+      troops = [
+        [knight(), 2.15, 1.74, 0.85, 0.22, -0.23, 0.37],
+        [brawler(), 4.29, 3.816, 1.11, -0.14, 0.19, 0.62],
+        [archer(), 6.02, 5.47, 0.88, 0.64, -0.03, 0.61],
+        [wizard(), 7.65, 2.58, -1.22, -0.34, 0.113, 0.87],
+        [giant(), 10.28, 4.83, -1.32, 0.19, 0.43, 0.57],
+      ].map(([v, gap, rank, row, stagger, facing, reach], i) => ({
+        v, gap, rank, row, stagger, facing, reach, s: v.g.scale.x, ph: i * 1.3,
+      }))
       for (const tr of troops) { tr.v.g.scale.setScalar(1e-3); scene.add(tr.v.g) }
       drake = dragon()
       drake.s = drake.g.scale.x
@@ -1090,45 +1213,43 @@ export function createVillage(renderer, { loader, mobile = false }) {
   })()
 
   // ------------------------------------------------------------ light
-  const toSun = new THREE.Vector3(-0.5, 0.78, 0.45).normalize()
-  const sun = new THREE.DirectionalLight('#fff0d0', 2.5)
+  // Soft frontal bounce in the close shot leaves the faces readable under their hats.
+  const fillLight = new THREE.DirectionalLight('#ffe7d2', 0)
+  fillLight.position.set(0.55, 0.3, 1)
+  scene.add(fillLight)
+  const toSun = new THREE.Vector3(-0.65, 0.88, 0.37).normalize()
+  const sun = new THREE.DirectionalLight('#fff3da', 2.78)
   sun.castShadow = true
   const MAP = mobile ? 1024 : 2048, HALF = mobile ? 26 : 36
   sun.shadow.mapSize.setScalar(MAP)
-  sun.shadow.radius = 5 // soft, toy-like
+  sun.shadow.radius = 2.8 // soft, toy-like
   sun.shadow.bias = -0.0006
   sun.shadow.normalBias = 0.05
   Object.assign(sun.shadow.camera, { left: -HALF, right: HALF, top: HALF, bottom: -HALF, near: 1, far: 160 })
-  scene.add(sun, sun.target, new THREE.HemisphereLight('#f2f7ff', '#d2e8a8', 1.6))
+  scene.add(sun, sun.target, new THREE.HemisphereLight('#e4eeff', '#c4c5bb', 1.51))
   // The shadow follows him a whole texel at a time, so shadow edges do not crawl as the frame moves.
   const sRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), toSun).normalize(), sUp = new THREE.Vector3().crossVectors(toSun, sRight)
   const TEXEL = (HALF * 2) / MAP, centre = new THREE.Vector3()
 
-  // ------------------------------------------------------------ the traveller, as the builder
-  let you = null
-  loadTraveller(loader).then(t => {
-    you = t.make({ look: 'pbr' }) // shaded like the village round him
-    // SCREEN: his aloha shirt, as on the coast, read as painted like everything else here.
-    you.root.traverse(o => { if (o.isSkinnedMesh) o.material.map = alohaLinear() })
-    makeGear(you, make)
-    scene.add(you.root)
-  })
+  const you = traveller()
+  scene.add(you.g)
+  const groundShade = footShadows(scene, 6)
 
   // He is small from up here: a pale ring on the ground marks him, as a strategy game marks the unit you hold.
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.78, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, opacity: 0.85, depthWrite: false }))
   ring.frustumCulled = false
   scene.add(ring)
 
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 700)
+  const camera = new THREE.PerspectiveCamera(29, 1, 0.1, 700)
   const look = new THREE.Vector3(), cam = new THREE.Vector3(), a3 = new THREE.Vector3(), b3 = new THREE.Vector3()
   // The three-quarter camera, as [his x +, height, z] and what it looks at; a lower one that takes in
   // the town hall against the sky; and a high one for the base whole, at the end.
   const RIG = {
-    // Close enough that the builder reads, looking a little ahead of him at the next plot to go up.
-    wide: { follow: [[-7, 8.5, 10.5], [3, 1, -3]], hero: [[-12, 6.4, 18], [2.5, 5.2, -5]], crane: [[-21, 19, 22], [-7, 2.2, -6.5]] },
+    // Keep the builder in the lower third, with the resource yards up the hill.
+    wide: { follow: [[-12, 19, 11.5], [-1.2, 0.7, -5.5]], hero: [[-18, 27, 21], [-5.5, 4.8, -8.5]], crane: [[-31, 41, 29], [-17, 1, -7]] },
     // A phone sees a narrow slice: back a little further, up the road. Its town hall shot is not a fixed
     // offset: the camera stands on the line from the hall through him, so the hall rises over him (heroAt).
-    tall: { follow: [[-8, 12, 13.8], [1.5, 1, -4.5]], hero: [[0, 0, 0], [0, 0, 0]], crane: [[-40, 30, 22], [-5, 2, -8]] },
+    tall: { follow: [[-9, 16, 15.5], [0.3, 1, -4.5]], hero: [[0, 0, 0], [0, 0, 0]], crane: [[-40, 30, 22], [-5, 2, -8]] },
   }
   const HALL_X = SITES.hall[0], HALL_Z = SITES.hall[1]
   /** The phone's town hall shot, as offsets like the rig's: back from the hall through him, looking past him at it. */
@@ -1138,9 +1259,8 @@ export function createVillage(renderer, { loader, mobile = false }) {
     c[0] = dx * k * 31, c[1] = 15, c[2] = z * 0.6 + dz * k * 31
     l[0] = -dx * 0.62, l[1] = 4.6, l[2] = z * 0.6 - dz * 0.62
   }
-  let lastT = null, lastX = null, movedAt = -1, cue = '', struck = -9, march = 0
-  const SWING = 'Right_Hand_Sword_Slash' // with the hammer in his fist, the blow that raises a building
-
+  let lastT = null, lastX = null, movedAt = -1, struck = -9, march = 0
+  const grade = { bloom: 0.37, threshold: 0.93, grain: 0, vignette: 0.22 }
   function update(state, t, aspect) {
     const p = state.p
     const x = p * LENGTH, z = pathZ(x)
@@ -1152,13 +1272,24 @@ export function createVillage(renderer, { loader, mobile = false }) {
     if (lastX !== null && Math.abs(x - lastX) > 1e-4) movedAt = t
     lastX = x
     const walking = t - movedAt < 0.25, cheer = p > 0.82 && p < 0.99
-    if (you) {
-      const next = t - struck < you.duration(SWING) * 0.8 ? SWING : walking ? 'Walk' : cheer ? 'Cheer_with_Both_Hands_Up' : 'Idle'
-      if (next !== cue) you.play((cue = next), { fade: next === SWING ? 0.12 : 0.3 })
-      you.root.position.set(x, 0.02, z)
-      you.root.rotation.y = pathYaw(x)
-      you.mixer.update(dt)
-    }
+    const portrait = state.portrait ?? aspect < 0.85
+    const parade = state.still ? 0 : ss(0.645, 0.735, p) * (1 - ss(0.791, 0.88, p))
+    // The pose follows distance along the road in either direction. Ease out
+    // the stride when scrolling comes to rest, leaving each foot planted.
+    march += ((walking && !state.still ? 1 : 0) - march) * Math.min(1, dt * 9)
+    const stride = Math.sin(x * 5.8) * march
+    const buildSwing = state.still ? 0 : Math.sin(Math.PI * THREE.MathUtils.clamp((t - struck) / 0.54, 0, 1))
+    const cheerUp = cheer && !walking && !state.still ? 1 : 0
+    you.g.position.set(x, Math.abs(stride) * 0.061, z)
+    you.g.rotation.y = THREE.MathUtils.lerp(pathYaw(x), -0.238, parade)
+    const glance = parade * Math.sin(t * 1.47)
+    you.body.rotation.set(buildSwing * 0.197 - 0.087 * parade, glance * 0.109, glance * 0.021)
+    you.body.scale.y = 1 + glance * 0.008
+    you.legs[0].rotation.set(-stride * 0.55 - 0.13 * parade, -0.21 * parade, -0.19 * parade)
+    you.legs[1].rotation.set(stride * 0.55 + 0.15 * parade, 0.27 * parade, 0.12 * parade)
+    you.l.rotation.set(stride * 0.56 - 0.2, 0, -0.16 - 2.4 * cheerUp)
+    you.r.rotation.set(-stride * 0.46 - 0.29 - 1.83 * buildSwing - 0.29 * parade, 0.14 * parade, 0.18 + 0.24 * parade + 2.3 * cheerUp)
+    groundShade(0, x, 0, z, 1.42, 1.02)
     ring.position.set(x, 0.05, z)
     ring.scale.setScalar(1 + 0.06 * Math.sin(t * 3)) // grown with the crane below, so it still marks him from up there
 
@@ -1185,6 +1316,8 @@ export function createVillage(renderer, { loader, mobile = false }) {
         }
       }
       if (b.k !== b.shown) {
+        // Leave the initial build visible for warm-up, then skip empty plots.
+        b.obj.visible = b.k > 0
         b.shown = b.k
         const k = Math.max(1e-3, b.k), wide = k < 1 ? 1 - (1 - k) ** 2 : 1 - 0.45 * (k - 1) // it lands tall and thin, then settles
         b.obj.scale.set(Math.max(1e-3, wide), k, Math.max(1e-3, wide))
@@ -1208,40 +1341,60 @@ export function createVillage(renderer, { loader, mobile = false }) {
     for (let i = 0; i < alive.length; i++) alive[i](t)
     for (let i = 0; i < walkers.length; i++) walkers[i].v.g.scale.setScalar(Math.max(1e-3, walkers[i].ref.k) * 1.12)
 
-    // The parade: in file behind him on the road, marching while he walks, cheering with him at the end.
+    // Come down to meet the company at the end of the build. The narrow frame
+    // has two staggered ranks. All formation changes track the scroll both ways.
     if (troops && barracksRec) {
       const up = Math.min(1, Math.max(0, barracksRec.k))
-      march += ((walking ? 1 : 0) - march) * Math.min(1, dt * 6)
       for (let i = 0; i < troops.length; i++) {
-        const tr = troops[i], v = tr.v, tx = x - tr.gap, ph = t * 7.5 + tr.ph
+        const tr = troops[i], v = tr.v, ph = x * (i === 4 ? 4.1 : 5.8) + tr.ph
+        const tx = x - THREE.MathUtils.lerp(tr.gap, portrait ? tr.rank : tr.gap, parade)
+        const tz = THREE.MathUtils.lerp(pathZ(tx) + (i % 2 ? 0.4 : -0.35), z + (portrait ? tr.row : tr.stagger), parade)
+        v.g.visible = up > 0
+        if (up > 0) groundShade(i + 1, tx, 0, tz, up * tr.s * 1.06, up * tr.s * 0.78)
         v.g.scale.setScalar(Math.max(1e-3, up * tr.s))
-        v.g.position.set(tx, march * Math.abs(Math.sin(ph)) * 0.07, pathZ(tx) + (i % 2 ? 0.45 : -0.35))
-        v.g.rotation.set(0, pathYaw(tx), march * Math.sin(ph) * 0.06)
-        const swing = march * Math.sin(ph) * 0.6, idle = Math.sin(t * 1.6 + tr.ph) * 0.05
-        if (cheer && !walking) {
+        v.g.position.set(tx, march * Math.abs(Math.sin(ph)) * 0.055, tz)
+        v.g.rotation.set(0, THREE.MathUtils.lerp(pathYaw(tx), tr.facing, parade), march * Math.sin(ph) * 0.044)
+        const swing = march * Math.sin(ph) * 0.57, idle = state.still ? 0 : Math.sin(t * 1.95 + tr.ph) * 0.067
+        const lean = i === 1 ? -0.067 : i === 2 ? 0.069 : i === 4 ? -0.04 : 0.012
+        v.body.rotation.set(idle * 0.45 - (i === 4 ? 0.063 : 0.087) * parade, swing * 0.12 + idle * 0.84, idle * 0.28 + lean * parade)
+        v.body.scale.y = 1 + idle * 0.204
+        v.legs[0].rotation.set(-swing - 0.213 * parade, -0.23, -0.166)
+        v.legs[1].rotation.set(swing + 0.196 * parade, 0.24, 0.15)
+        // Blend the salute into the stride so a scroll reversal can't snap
+        // the fist from above the shoulder straight to the waist.
+        const spread = i === 4 ? 0.16 : i === 2 ? 0.31 : 0.11
+        const reachL = swing + idle - 0.17 - tr.reach * parade
+        const reachR = -swing - idle - (i <= 1 ? 0.57 : i === 3 ? 0.087 : 0.29)
+        if (i === 1) {
+          const raise = state.still ? 0 : Math.max(parade, ss(0.8, 0.85, p) * (1 - ss(0.946, 0.99, p)))
+          const lift = -2.57 + 0.119 * Math.sin(t * 4)
+          v.l.rotation.set(THREE.MathUtils.lerp(reachL, lift, raise), idle, -spread - 0.287 * raise)
+          v.r.rotation.set(THREE.MathUtils.lerp(reachR, -0.83, raise), -0.31 * raise, spread + 0.123 * raise)
+        } else if (cheerUp) {
           v.l.rotation.set(0, 0, -2.6 - Math.sin(t * 6 + tr.ph) * 0.25)
           v.r.rotation.set(0, 0, 2.6 + Math.sin(t * 6 + tr.ph + 1) * 0.25)
         } else {
-          v.l.rotation.set(swing + idle, 0, 0)
-          v.r.rotation.set(-swing - idle - (i === 0 ? 0.5 : 0), 0, 0) // the knight carries his blade forward
+          v.l.rotation.set(reachL, idle, -spread)
+          v.r.rotation.set(reachR, 0, i === 3 ? -0.2 : spread)
         }
       }
       const d = drake, a = state.still ? 0.6 : t * 0.5, R = 6.5
       d.g.scale.setScalar(Math.max(1e-3, up * d.s))
-      d.g.position.set(x - 1 + Math.cos(a) * R, 8.6 + Math.sin(t * 1.3) * 0.4, z - 6 + Math.sin(a) * R * 0.6)
+      const dx = x - 1 + Math.cos(a) * R, dz = z - 5.6 + Math.sin(a) * R * 0.48
+      const lift = 1 - ss(3.6, 8.4, Math.hypot(dx - HALL_X, dz - HALL_Z))
+      d.g.position.set(dx, 8.6 + lift * 7.6 + Math.sin(t * 1.3) * 0.4, dz)
       d.g.rotation.set(0, Math.atan2(-Math.sin(a), 0.6 * Math.cos(a)), state.still ? 0 : -0.3)
       const flap = Math.sin(t * (state.still ? 3 : 7.5)) * 0.65
       d.wings[0].rotation.z = -flap
       d.wings[1].rotation.z = flap
     }
-    // The camera: down out of the clouds onto the three-quarter view; lower for the town hall; up and back at the end.
+    // A longer lens keeps nearby walls and distant roofs at a similar scale.
     camera.aspect = aspect
     camera.updateProjectionMatrix()
-    const portrait = state.portrait ?? aspect < 0.85
     const rig = RIG[portrait ? 'tall' : 'wide']
     if (portrait) heroAt(x, z)
     // (a phone turns to the hall as its first lift lands, at p 0.46)
-    const hero = state.still ? 0 : ss(portrait ? 0.43 : 0.5, portrait ? 0.53 : 0.64, p) * (1 - ss(0.76, 0.84, p)), crane = state.still ? 0 : ss(0.76, 0.9, p)
+    const hero = state.still ? 0 : ss(portrait ? 0.43 : 0.41, portrait ? 0.53 : 0.56, p) * (1 - ss(0.76, 0.84, p)), crane = state.still ? 0 : ss(0.76, 0.9, p)
     cam.fromArray(rig.follow[0]).lerp(a3.fromArray(rig.hero[0]), hero).lerp(a3.fromArray(rig.crane[0]), crane)
     look.fromArray(rig.follow[1]).lerp(b3.fromArray(rig.hero[1]), hero).lerp(b3.fromArray(rig.crane[1]), crane)
     const high = state.still ? 0 : (1 - ss(0, 0.115, p)) ** 1.6
@@ -1250,12 +1403,16 @@ export function createVillage(renderer, { loader, mobile = false }) {
     cam.z += z * 0.4 + high * 7
     look.x += x + high * 9
     look.z += z * 0.4 - high * 5
-    // Keep him in the middle third as the camera lifts away for the base whole (a phone's narrow frame
-    // also in the town hall shot): aim between the set piece and him, at least half toward him.
-    const toHim = portrait ? crane * 0.55 : crane * 0.5
+    // The phone follows the builder more closely as the camera cranes up.
+    const toHim = portrait ? crane * 0.55 : crane * 0.04
     look.lerp(a3.set(x, 1, z), toHim)
     ring.scale.multiplyScalar(1 + 1.1 * crane)
-    camera.position.copy(cam)
+    const centreX = x - (portrait ? 3.14 : 5.25)
+    const dist = Math.max(10.7, (portrait ? 8.13 : 14.45) / (0.73 * aspect))
+    cam.lerp(a3.set(centreX + dist * (portrait ? 0.045 : 0.17), 1.52 + dist * (portrait ? 0.53 : 0.35), z + dist * (portrait ? 0.85 : 0.92)), parade)
+    look.lerp(b3.set(centreX, portrait ? 1.55 : 1.96, z - 0.19), parade)
+    fillLight.intensity = 0.94 * parade
+    camera.position.copy(cam).sub(look).multiplyScalar(1.41).add(look)
     camera.lookAt(look)
 
     centre.set(x + 6, 0, -5)
@@ -1263,37 +1420,8 @@ export function createVillage(renderer, { loader, mobile = false }) {
     centre.addScaledVector(sRight, Math.round(sx / TEXEL) * TEXEL - sx).addScaledVector(sUp, Math.round(sy / TEXEL) * TEXEL - sy)
     sun.target.position.copy(centre)
     sun.position.copy(centre).addScaledVector(toSun, 70)
-    return { here: you ? you.root.position : look.set(x, 0.9, z), dream: 0 }
+    return { here: you.g.position, dream: 0, grade }
   }
 
   return { scene, camera, update, get built() { return built } }
-}
-
-/**
- * The builder's kit: a yellow hard hat, a hammer in his right fist, a leather bib over his shirt, a tool
- * belt with a pouch. Each piece is placed around him in his rest pose (metres; y up, his front +z, arms
- * out along x) and then parented to the bone it rides on, as the block world's gear is.
- */
-function makeGear(you, make) {
-  const LEATHER = '#b5733a', DARK = '#7a4a26', HAT = '#ffbf1a'
-  const parts = [
-    // The hat: a dome with a ridge, a brim, a short peak over his brow (the head: top ~1.73, front z ~0.16).
-    ['Head', b => b.geo(new THREE.SphereGeometry(0.168, 16, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.86, 1.08), HAT, 0, 1.655, -0.005, { ao: 0.12 })
-      .cyl(0.205, 0.205, 0.025, 0, 1.645, -0.005, HAT, { seg: 18, ao: 0 }).box(0.2, 0.024, 0.09, 0, 1.646, 0.2, HAT, { ao: 0 })
-      .box(0.045, 0.04, 0.34, 0, 1.79, -0.005, '#f0a800', { ao: 0 })],
-    // The fist is at about x -0.7, y 1.26; the handle runs front to back, the head across the top.
-    ['RightHand', b => b.box(0.04, 0.04, 0.5, -0.7, 1.24, 0.14, '#c98a4a', { ao: 0 }).box(0.08, 0.1, 0.2, -0.7, 1.19, 0.38, '#8f98a8', { ao: 0.1, rx: Math.PI / 2 }).box(0.085, 0.06, 0.1, -0.7, 1.21, 0.46, '#5b6372', { ao: 0 })],
-    // The bib (torso: x ±0.2, y 0.98..1.36, z ±0.125).
-    ['Spine01', b => b.box(0.3, 0.3, 0.03, 0, 1.03, 0.15, LEATHER, { ao: 0.15 }).box(0.12, 0.1, 0.035, 0, 1.12, 0.155, DARK, { ao: 0 }).box(0.04, 0.12, 0.03, -0.12, 1.32, 0.145, DARK, { ao: 0 }).box(0.04, 0.12, 0.03, 0.12, 1.32, 0.145, DARK, { ao: 0 })],
-    // The belt, a pouch with a chisel in it.
-    ['Hips', b => b.box(0.37, 0.055, 0.26, 0, 0.96, 0, DARK, { ao: 0 }).box(0.1, 0.13, 0.08, 0.17, 0.84, 0.09, DARK, { ao: 0 }).box(0.025, 0.12, 0.025, 0.17, 0.95, 0.09, '#c98a4a', { ao: 0 }).box(0.1, 0.13, 0.08, -0.17, 0.84, 0.09, DARK, { ao: 0 }).box(0.06, 0.05, 0.04, 0, 0.955, 0.16, '#ffc93a', { ao: 0 })],
-  ].map(([bone, fill]) => {
-    const b = make()
-    fill(b)
-    const m = b.mesh()
-    you.root.add(m)
-    return [bone, m]
-  })
-  you.root.updateMatrixWorld(true)
-  for (const [bone, m] of parts) you.bone(bone).attach(m)
 }

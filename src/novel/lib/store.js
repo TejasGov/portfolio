@@ -4,7 +4,7 @@
  */
 export const store = {
   prologue: 0, // booth → beam → hall → the takeover
-  work: 0, // through the five screenings
+  work: 0, // through the five project records
   workIn: 0, // Chapter Two arriving from below (the seam out of the India chapter)
   three: 0, // the journey (from the moment the chapter rises into view)
   four: 0, // Press Start: the neon coast and the block world

@@ -3,10 +3,11 @@ import { useBeats } from '../lib/Beats'
 import { useProgress, useRunningHead } from '../lib/chapters'
 import Assemble from '../lib/Assemble'
 import { chapterP } from '../cinema/levels'
+import { Jump } from '../Book'
 import '../four.css'
 
 const TITLE = [['Press ', false], ['start', true]]
-const HEAD = 'Chapter Four · Press Start' // through the back-out (0.93) too: Five's own head takes over as it rises
+const HEAD = 'Games' // the running head, through the back-out (0.93) too: Five's own head takes over as it rises
 
 /*
  * Chapter Four, "Press Start": an ode to the games I grew up on, as four game worlds in one walk
@@ -26,12 +27,12 @@ const BEATS = [
   { at: [A(0.74), A(0.865)], kind: 'objective', label: 'New objective', text: 'Get past the creatures.' }, // the blocks, until the clouds roll in
   { at: [V(0.16), V(0.84)], kind: 'objective', label: 'New objective', text: 'Build the village.' }, // between the clouds and the console
   { at: [O(0.2), O(0.6)], kind: 'objective', label: 'New objective', text: 'Reach the helicopter.' },
-  { at: [O(0.68), 0.965], kind: 'objective', label: 'New objective', text: 'Next reel.', skip: true }, // the game's last prompt points on to Chapter Five's films
+  { at: [O(0.68), 0.965], kind: 'objective', label: 'New objective', text: 'Go to the movies.', skip: true }, // the game's last prompt points on to Chapter Five
 ].map(b => ({ edge: EDGE, ...b }))
-// The box office's scene anchors (content.js PROGRAMME): where each world is clear of its transition,
+// The Contents' scene anchors (Book.jsx CONTENTS): where each world is clear of its transition,
 // with its objective whole. Progress runs 'top bottom' → 'bottom bottom', so P sits P × height − one screen down.
 const HEIGHT = 1400 // svh
-const SCENES = [['arcade', 'Neon coast', A(0.27)], ['blocks', 'Block world', A(0.79)], ['village', 'The village', V(0.27)], ['ops', 'Night ops', O(0.33)]]
+const SCENES = [['arcade', 'Neon coast', A(0.27), 'arcade'], ['blocks', 'Block world', A(0.79), 'arcade'], ['village', 'The village', V(0.27), 'village'], ['ops', 'Night ops', O(0.33), 'ops']] // last: the 3D world it plays in
 
 export default function ChapterFour() {
   const ref = useRef(null)
@@ -45,6 +46,8 @@ export default function ChapterFour() {
       {SCENES.map(([name, label, P]) => (
         <div key={name} id={`scene-${name}`} aria-label={label} className="pointer-events-none absolute inset-x-0 h-px" style={{ top: `${(P * HEIGHT - 100).toFixed(2)}svh` }} />
       ))}
+      {/* Tab reaches each world (hidden prompts are inert, so it would skip the chapter): as Chapter Two's projects. */}
+      {SCENES.map(([name, label, , world]) => <Jump key={name} to={{ id: `scene-${name}`, worlds: [world] }}>Games · {label}</Jump>)}
       <div className="sticky top-0 h-svh">
         {/* Fixed, so the title is whole and in frame from the coast's 0.035, before this sticky sticks (its ~0.13). */}
         <div className="pointer-events-none fixed inset-0 z-[1] grid px-6 pb-[max(12svh,72px)] md:px-[6vw]">
@@ -62,11 +65,11 @@ export default function ChapterFour() {
               </p>
             ) : (
               // A game's objective box: top-left, quiet, legible over neon or daylight.
-              <div key={k} ref={bind(k)} className={`${b.skip ? 'pointer-events-auto' : 'pointer-events-none'} col-start-1 row-start-1 max-w-[24rem] self-start rounded-sm bg-[rgb(12_8_24/0.85)] p-5 text-white opacity-0`}>
-                <p className="kicker text-[#9ff0ff]">{b.label}</p>
-                <p className="mt-2 font-display text-[1.9rem] leading-[1.05]">{b.text}</p>
-                {b.note && <p className="mt-3 text-[1.02rem] leading-relaxed text-white/80">{b.note}</p>}
-                {b.skip && <a href="#epilogue" className="kicker mt-3 inline-flex min-h-11 items-center text-white/85 underline-offset-4 hover:underline">Skip to contact ↓</a>}
+              <div key={k} ref={bind(k)} className={`${b.skip ? 'pointer-events-auto' : 'pointer-events-none'} col-start-1 row-start-1 max-w-[22rem] place-self-start rounded-lg bg-[#070912db] px-4 pt-4 ${b.skip ? 'pb-1' : 'pb-4'} text-white opacity-0`}>
+                <p className="font-mono text-xs tracking-widest text-[#a0deec] uppercase">{b.label}</p>
+                <p className="mt-1 font-sans text-[clamp(1.3rem,2vw,1.7rem)] leading-tight tracking-[-.035em]">{b.text}</p>
+                {b.note && <p className="mt-2 leading-relaxed text-white/80">{b.note}</p>}
+                {b.skip && <a href="#epilogue" className="inline-flex min-h-11 items-center font-sans text-sm text-white/80 underline-offset-4 hover:underline">Skip to contact ↓</a>}
               </div>
             ),
           )}

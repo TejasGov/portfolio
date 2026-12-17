@@ -9,6 +9,7 @@ import ChapterThree from './chapters/ChapterThree'
 import ChapterFour from './chapters/ChapterFour'
 import ChapterFive from './chapters/ChapterFive'
 import Epilogue from './chapters/Epilogue'
+import PageTurn from './scroll/PageTurn'
 import Takeover from './stage/Takeover'
 
 const Stage = lazy(() => import('./stage/Stage'))
@@ -32,6 +33,18 @@ const hasWebGL = (() => {
   }
 })()
 
+if (!hasWebGL) document.documentElement.dataset.nogl = ''
+else {
+  // Start the mesh and just one panorama before React and the Three.js chunk.
+  // The plain title never needs either download. Match the loaders' CORS mode.
+  const sky = matchMedia('(max-width: 760px)').matches ? 'sky-phone' : 'sky'
+  for (const href of ['/landing/stage.glb', `/landing/${sky}.webp`]) {
+    const link = document.createElement('link')
+    Object.assign(link, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href })
+    document.head.append(link)
+  }
+}
+
 export default function App() {
   useEffect(() => {
     const stop = startScroll()
@@ -51,6 +64,7 @@ export default function App() {
         </StageBoundary>
       )}
       <Takeover />
+      <PageTurn />
       <Book />
       <main className="relative z-10">
         <Landing />

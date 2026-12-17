@@ -792,7 +792,7 @@ section[tabindex='-1']:focus {
 /* On a phone: photo and name side by side as the card's header, the facts at full width below. */
 @media (max-aspect-ratio: 1/1) {
   .about {
-    margin-top: -11svh; /* up, so its link row clears the page-number pill */
+    margin-top: -13svh; /* up, so its link row clears the page-number pill and the note under it (collage.js) */
     display: grid;
     grid-template-columns: auto 1fr;
     align-items: center;
@@ -923,26 +923,7 @@ section[tabindex='-1']:focus {
 }
 
 /* phone sheets */
-/* On a phone the film's words and the job card sit in a sheet at the bottom; the 3D frames its subject
-   above it (kit.js lookBelow). Not .sheet: that name is Chapter One's torn paper. */
 @media (max-width: 767px) {
-  .film-sheet {
-    align-self: end;
-    justify-self: stretch;
-    max-width: none;
-    margin-bottom: 52px; /* clears the folio and the OS-edition link (Book.jsx, bottom-5) */
-    padding: 18px 18px 20px;
-    max-height: 44svh;
-    overflow: hidden;
-    background: rgb(3 5 11 / 0.94);
-    box-shadow: 0 -20px 40px rgb(3 5 11 / 0.5);
-    border-radius: 4px;
-  }
-  /* Full-strength words on the sheet: the /80 and /90 greys read as faded over a dark film. */
-  .film-sheet .text-night-ink\/80,
-  .film-sheet .text-night-ink\/90 {
-    color: color-mix(in srgb, var(--night-ink) 94%, transparent);
-  }
   .job-sheet {
     align-self: end;
     justify-self: stretch;
@@ -951,64 +932,24 @@ section[tabindex='-1']:focus {
     rotate: 0deg !important;
   }
 }
-/* Chapter Two's nameplate: which film is playing, always. Bottom-left on desktop (above the folio and the
-   OS link). */
-.film-caption {
-  position: absolute;
-  left: 6vw;
-  bottom: 72px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 14px;
-  max-width: 30rem;
-  padding: 10px 14px;
-  border-radius: 3px;
-  background: rgb(3 5 11 / 0.78);
-  color: var(--night-ink);
-}
-/* A phone's bottom sheet already carries the film's number and name for its whole slot: no second plate under the header. */
-@media (max-width: 767px) {
-  .film-caption {
-    display: none;
-  }
-}
-/* Desktop: a solid panel with a crisp edge under the film's words, so no horizon or sky runs through them. */
-@media (min-width: 768px) {
-  .film-copy {
-    position: relative;
-    isolation: isolate;
-  }
-  .film-copy::before {
-    content: "";
-    position: absolute;
-    inset: -24px -28px;
-    z-index: -1;
-    background: rgb(3 5 11 / 0.86);
-    border: 1px solid rgb(233 226 208 / 0.14);
-    border-radius: 4px;
-    pointer-events: none;
-  }
-}
 
 /* Chapter Four's "Press start" prompt blinks like an attract screen. */
 @keyframes blink { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { [class*='animation:blink'] { animation: none !important; } }
 
-/* ================================================== Chapter Two's lobby: Also showing + In the lab */
-/* Paper over the hall's ink drawing, with a 24svh faded hem at both edges (like .one-ground), so it
-   arrives and clears with no hard line. */
-.lobby-ground {
-  padding-block: calc(24svh + 4rem) calc(24svh + 5rem);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 24svh, #000 calc(100% - 24svh), transparent 100%);
-}
+/* ================================================== Chapter Two's lobby: More projects + In the lab */
 /* Three's seam title keys off Two's end; while the lobby is still ahead, it waits (ChapterTwo.jsx Lobby). */
 html[data-lobby-ahead] #three .fixed:has(#three-title) {
   visibility: hidden;
 }
 #also [id^="also-"],
 #also [id^="lab-"] {
-  scroll-margin-top: 7.5rem; /* clear of the header pills and their paper fade (Book.jsx) when the Contents jumps here */
+  scroll-margin-top: 7.5rem; /* clear of the fixed header on a Contents jump */
+}
+
+/* A poster that has not slid up yet (below) is 56px low: a jump allows for it, so it settles clear of the header. */
+#also .lobby-wall[data-enter]:not(.is-in) [id^="also-"] {
+  scroll-margin-top: calc(7.5rem + 56px);
 }
 
 /* The wall: a snap row on a phone (the next poster peeks in), two columns on a tablet, four on a desktop. */
@@ -1061,8 +1002,8 @@ html[data-lobby-ahead] #three .fixed:has(#three-title) {
   aspect-ratio: 2 / 3;
   overflow: hidden;
   padding: 7cqi 7cqi 6cqi;
-  border-radius: 2px;
-  background: var(--bg);
+  border-radius: 3px;
+  background: var(--bg) var(--grain-night); /* print grain on the flat colour ("Chrome", below) */
   color: var(--fg);
   box-shadow: 0 14px 28px rgb(40 26 10 / 0.22), 0 2px 3px rgb(40 26 10 / 0.18);
   transition: transform 0.45s var(--ease-out), box-shadow 0.45s var(--ease-out);
@@ -1158,22 +1099,6 @@ html[data-lobby-ahead] #three .fixed:has(#three-title) {
   opacity: 1;
 }
 
-/* The lab: a quiet index, like a credit roll. Number, then the entry, then its stack. */
-.lab-row {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.35rem;
-}
-@media (min-width: 768px) {
-  .lab-row {
-    grid-template-columns: 4.5rem minmax(0, 1fr) 15rem;
-    gap: 1.5rem;
-    align-items: baseline;
-  }
-  .lab-meta {
-    text-align: right;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .lobby-wall[data-enter] .one-sheet,
   .lab[data-enter] {
@@ -1191,4 +1116,174 @@ html[data-lobby-ahead] #three .fixed:has(#three-title) {
   .one-sheet-sweep {
     display: none;
   }
+}
+
+/* ================================================== Chrome: one system for every control and panel
+   Three recipes, never all on one element:
+     gloss   a control you can press (the top bar, the Contents, every button): a lit top edge, a hairline, a small drop
+     grain   a large flat surface: .paper has its fibre; .grain-night is the dark counterpart
+     dots    an accent only: dot rules, a dither fill on hover, a dither bar while something loads
+   A tone sets the colours, on the control or on any ancestor: .tone-night (also the default) over the 3D and the
+   dark pages, .tone-paper on paper. Things that only tell (the running head, the page number) are a .readout: flat. */
+:root {
+  --r-ctl: 7px; /* a control */
+  --r-panel: 10px; /* a panel, a frame */
+  --grain-night: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .34 0 0 0 -.135'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); /* fine light specks, static, rasterised once */
+}
+@layer base {
+  /* One focus ring everywhere, in the text's own colour, so it holds on paper, on night and on every button. */
+  :where(a, button, summary, iframe):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+@layer components {
+  .tone-night {
+    --g-bg: rgb(11 12 18 / 0.94); /* near opaque: lit geometry never shows through */
+    --g-fg: #fff;
+    --g-hi: rgb(255 255 255 / 0.22);
+    --g-edge: rgb(255 255 255 / 0.11);
+    --g-drop: rgb(0 0 0 / 0.55);
+    --dot: rgb(230 238 252 / 0.3);
+  }
+  .tone-paper {
+    --g-bg: #f3ecdf;
+    --g-fg: var(--ink);
+    --g-hi: rgb(255 255 255 / 0.95);
+    --g-edge: rgb(23 20 15 / 0.18);
+    --g-drop: rgb(40 26 10 / 0.2);
+    --dot: rgb(23 20 15 / 0.36);
+  }
+  .gloss,
+  .readout {
+    border-radius: var(--r-ctl);
+    background-color: var(--g-bg, rgb(11 12 18 / 0.94));
+    color: var(--g-fg, #fff);
+    transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.08s;
+  }
+  .readout {
+    box-shadow: inset 0 0 0 1px var(--g-edge, rgb(255 255 255 / 0.11));
+  }
+  /* The sheen is one white-to-clear wash over the tone's flat colour, so the same rule lights a dark key and a paper one. */
+  .gloss {
+    background-image: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 56%, rgb(0 0 0 / 0.1));
+    box-shadow:
+      inset 0 1px 0 var(--g-hi, rgb(255 255 255 / 0.22)),
+      inset 0 0 0 1px var(--g-edge, rgb(255 255 255 / 0.11)),
+      0 1px 2px var(--g-drop, rgb(0 0 0 / 0.55));
+  }
+  .gloss:hover {
+    background-image: linear-gradient(rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.05) 56%, rgb(0 0 0 / 0.06));
+  }
+  .gloss:active {
+    transform: translateY(1px);
+    background-image: linear-gradient(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0) 70%);
+    box-shadow:
+      inset 0 1px 2px var(--g-drop, rgb(0 0 0 / 0.55)),
+      inset 0 0 0 1px var(--g-edge, rgb(255 255 255 / 0.11));
+  }
+  /* A floating dark panel (a list, a board): one lit top edge and a hairline. Its ground takes .grain-night. */
+  .panel-night {
+    border-radius: var(--r-panel);
+    background-color: rgb(8 10 17 / 0.9);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      inset 0 0 0 1px rgb(255 255 255 / 0.08),
+      0 24px 60px -24px rgb(0 0 0 / 0.75);
+  }
+  /* Grain for a dark flat surface: fine light specks, static, rasterised once. */
+  .grain-night {
+    background-image: var(--grain-night);
+  }
+  /* A rule of square dots along an element's top edge, in place of a hairline. */
+  .dots-top {
+    background-image: linear-gradient(90deg, var(--dot, rgb(230 238 252 / 0.3)) 2px, transparent 2px);
+    background-size: 6px 2px;
+    background-repeat: repeat-x;
+  }
+  /* A dither (2 px checker) that fills in from the left on hover and focus: for rows in a list. */
+  .dither-hover {
+    position: relative;
+    isolation: isolate;
+  }
+  .dither-hover::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: repeating-conic-gradient(var(--dot, rgb(230 238 252 / 0.3)) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+    mask-image: linear-gradient(90deg, #000, transparent 64%);
+    opacity: 0;
+    transition: opacity 0.18s;
+  }
+  .dither-hover:is(:hover, :focus-visible)::before {
+    opacity: 0.6;
+  }
+  /* Loading: a band of the same dither stepping along a 4 px bar. Still, and whole, under reduced motion. */
+  .dither-load {
+    display: block;
+    height: 4px;
+    background: repeating-conic-gradient(var(--dot, rgb(230 238 252 / 0.3)) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+    mask: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent) -100% 0 / 50% 100% no-repeat;
+    animation: dither-load 1.2s steps(12) infinite;
+  }
+  /* A recessed tray on paper for a figure: a hairline, a shade, and a dot grid that fades out from one corner. */
+  .tray-paper {
+    position: relative;
+    border-radius: var(--r-panel);
+    background-color: rgb(228 218 198 / 0.4);
+    box-shadow: inset 0 0 0 1px rgb(23 20 15 / 0.14), inset 0 2px 6px rgb(40 26 10 / 0.08);
+  }
+  .tray-paper::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: conic-gradient(from 270deg at 2px 2px, rgb(23 20 15 / 0.3) 90deg, transparent 0) 8px 8px / 14px 14px;
+    mask-image: radial-gradient(120% 120% at 0% 0%, #000, transparent 62%);
+    opacity: 0.5;
+  }
+}
+@keyframes dither-load {
+  to {
+    mask-position: 200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gloss,
+  .readout {
+    transition: none;
+  }
+  .gloss:active {
+    transform: none;
+  }
+  .dither-hover::before {
+    transition: none;
+  }
+  .dither-load {
+    animation: none;
+    mask: none;
+  }
+}
+/* A short strip of the dither under a heading: the one pixel accent a panel carries. */
+.dither-strip {
+  height: 8px;
+  background: repeating-conic-gradient(var(--dot, rgb(230 238 252 / 0.3)) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+  mask-image: linear-gradient(90deg, #000, transparent 72%);
+}
+/* A key's name beside a control. */
+.keycap {
+  padding: 2px 5px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--g-edge, rgb(255 255 255 / 0.11));
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+}
+/* Without WebGL no paper is drawn behind Chapter Three's seam title: it takes the night's ink (App.jsx sets data-nogl). */
+html[data-nogl] #three .fixed:has(#three-title) :is(div, p:last-child) {
+  color: var(--night-ink);
 }

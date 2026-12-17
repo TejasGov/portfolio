@@ -74,8 +74,9 @@ export const projectsData = [
       { label: "Wandering alert system", bg: "#0e0614" },
     ],
     info: { Type: "Wearable AI", Domain: "Alzheimer's Care", Hardware: "Raspberry Pi Zero 2W", Frontend: "NextJS + GSAP" },
-    link: "#",
-    github: "#"
+    link: "https://revere-dashboard.vercel.app", // the homepage of github.com/TejasGov/Revere (checked 2026-12-11: 200)
+    linkLabel: "Dashboard",
+    github: "https://github.com/TejasGov/Revere"
   },
   {
     "title": "Yudhveer",

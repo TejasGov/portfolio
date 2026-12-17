@@ -1,156 +1,25 @@
 import { Fragment, useEffect, useRef } from 'react'
-import { useBeats } from '../lib/Beats'
 import { store } from '../lib/store'
-import { useProgress, useRunningHead } from '../lib/chapters'
+import { useProgress } from '../lib/chapters'
 import { ScrollTrigger } from '../lib/scroll'
-import { ALSO_SHOWING, CONTACT, LAB, PROJECTS } from '../content'
-import { Jump } from '../Book'
+import { LAB, MORE_PROJECTS } from '../content'
+import Setup from '../tech/Setup'
+import Tools from './Tools'
+import ProjectGallery from './ProjectGallery'
+import '../scroll/m1.css'
+import './collection.css'
 
-/*
- * Chapter Two: five films. The hall arrives as an ink drawing and blooms into colour, the camera walks
- * into the screen, and each project plays as a short animated film starring the traveller
- * (cinema/timeline.js, cinema/films/). The words and links live here, beside each film.
- */
-const FILMS = [0.15, 0.85] // = FILMS in cinema/timeline.js (kept here so this chunk doesn't pull in three)
-const SLOT = (FILMS[1] - FILMS[0]) / PROJECTS.length
 const ext = { target: '_blank', rel: 'noreferrer' }
-// One card and one nameplate per film, back to back on the same tiling, so a film is never on screen
-// unnamed or without its words. The first is up while the push-in fills the frame with film 1; the last
-// card stays into the pull-out (timeline.js .85 to .93) to .9, its plate to .91.
-// Between films both swap as a hard cut (a few px of scroll), so the cut frame is never unnamed or half-wiped.
-const tile = (i, [first, end, edge]) => {
-  const last = i === PROJECTS.length - 1
-  return { at: [i ? FILMS[0] + i * SLOT - 0.0003 : first, last ? end : FILMS[0] + (i + 1) * SLOT], edge: [i ? 0.0004 : edge, last ? edge : 0.0004], p: PROJECTS[i], i }
-}
-const CARDS = PROJECTS.map((_, i) => tile(i, [0.12, 0.9, 0.006]))
-const CAPTIONS = PROJECTS.map((_, i) => tile(i, [0.085, 0.91, 0.004]))
-// The chapter's title, on one progress that runs workIn - 1 (-1..0) then work. It is on while One's paper
-// still covers its box, and seamEl's clip (below) uncovers it line by line exactly where the paper, with its
-// 24svh faded hem (.one-ground), has cleared: titled from the first revealed pixel, never under the paper.
-// It wipes out as the camera starts the push (timeline.js .075).
-const SEAM = [{ at: [-0.75, 0.072], edge: [0.03, 0.009] }]
-const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-const BTN = 'inline-flex min-h-11 items-center border border-night-ink/35 px-4 font-mono text-[13px] tracking-[0.14em] uppercase hover:bg-night-ink hover:text-night'
 
 export default function ChapterTwo() {
-  const ref = useRef(null)
-  const seamEl = useRef(null)
-  useProgress(ref, 'work')
-  useProgress(ref, 'workIn', { start: 'top bottom', end: 'top top' })
-  useRunningHead(ref, 'Chapter Two · Now Showing', { end: 'bottom bottom' })
-  useEffect(() => {
-    let bloom
-    const seam12 = () => {
-      store.set('seam12', store.work > 0 ? store.work : store.workIn - 1)
-      // One's hem ends 24svh below Two's top, which sits (1 - workIn) screens down.
-      if (seamEl.current) seamEl.current.style.clipPath = store.workIn < 0.9 ? `inset(calc(${((1 - store.workIn) * innerHeight).toFixed(1)}px + 24svh) -60px -60px)` : ''
-      // The title turns from ink to screen-light as the colour bloom (timeline.js w 0 to .065) passes behind it:
-      // the floor, then the seats under its last line. A phone's title sits on the seats, which colour last.
-      const [a, b] = innerWidth / innerHeight <= 1 ? [0.05, 0.05] : [0.034, 0.045] // landscape .034: the title sits low, half on the seats
-      const k = [ss(a, a + 0.013, store.work).toFixed(3), ss(b, b + 0.013, store.work).toFixed(3)]
-      if (k.join() !== bloom) {
-        bloom = k.join()
-        seamEl.current?.style.setProperty('--bloom', k[0])
-        seamEl.current?.style.setProperty('--bloom-line', k[1])
-      }
-    }
-    seam12()
-    const on = key => (key === 'work' || key === 'workIn') && seam12()
-    store.listeners.add(on)
-    return () => store.listeners.delete(on)
-  }, [])
-  const bind = useBeats('work', CARDS)
-  const bindSeam = useBeats('seam12', SEAM)
-  const bindCap = useBeats('work', CAPTIONS)
-
   return (
     <>
-    <section ref={ref} id="two" aria-labelledby="two-title" className="relative" style={{ height: '900svh' }}>
-      <div className="sticky top-0 h-svh">
-        {/* Fixed, under One (z-20), so it never rides Two's sticky up into a crop or draws over One's paper.
-            Set in ink on the drawn hall, it takes the screen's light (--bloom) as the colour reaches it. */}
-        <div ref={seamEl} className="pointer-events-none fixed inset-0 z-[1] grid px-6 md:px-[6vw]">
-          <div
-            ref={bindSeam(0)}
-            className="self-end pb-[12svh] max-w-[min(100%,66rem)] opacity-0 [@media(min-aspect-ratio:1/1)]:pb-[4.5svh]" // landscape: low enough that the kicker clears the screen's lit bottom rail
-            style={{
-              color: 'color-mix(in oklab, var(--color-ink), var(--color-night-ink) calc(var(--bloom, 0) * 100%))',
-              textShadow: '0 4px 60px rgb(3 5 11 / calc(var(--bloom, 0) * 0.95))',
-            }}
-          >
-            {/* Stamp red on the paper; a lighter vermilion on the dark curtains. */}
-            <p className="poster" style={{ '--s': 2.6, color: 'color-mix(in oklab, var(--color-stamp), #ff6a4d calc(var(--bloom, 0) * 100%))' }}>Chapter Two · Things I built</p>
-            <h2 id="two-title" className="display-title mt-5 block text-[clamp(2.6rem,6.4vw,6.2rem)] leading-[0.92]"><span>Now</span> <span className="title-heavy">showing</span></h2>
-            <p
-              className="mt-6 max-w-[34ch] font-serif text-lg leading-relaxed opacity-85"
-              style={{
-                color: 'color-mix(in oklab, var(--color-ink), var(--color-night-ink) calc(var(--bloom-line, 0) * 100%))',
-                textShadow: '0 2px 30px rgb(3 5 11 / calc(var(--bloom-line, 0) * 0.95))',
-              }}
-            >
-              Five projects, each its own short film.
-            </p>
-          </div>
-        </div>
-        <div className="absolute inset-0 grid px-6 md:px-[6vw]">
-          {CARDS.map((b, k) => (
-            <Fragment key={b.p.id}>
-            <Jump to={{ chapter: 'two', i: k }}>Film {k + 1} of {PROJECTS.length} · {b.p.title}</Jump>
-            <article ref={bind(k)} className="film-sheet film-copy col-start-1 row-start-1 max-w-[26rem] self-end opacity-0 md:mr-[2vw] md:self-center md:justify-self-end md:pb-0" aria-labelledby={`p-${b.p.id}`}>
-              <p className="kicker text-glow">
-                {String(b.i + 1).padStart(2, '0')} / {String(PROJECTS.length).padStart(2, '0')} · {b.p.category}
-              </p>
-              {/* The film takes the left two thirds of the frame; its title sits in the right third. */}
-              <h3 id={`p-${b.p.id}`} className="mt-3 font-display text-[clamp(2.1rem,3.4vw,3.4rem)] leading-none tracking-[-0.02em] [text-shadow:0_4px_40px_rgb(3_5_11/0.8)]">
-                {b.p.title}
-              </h3>
-              <p className="mt-5 max-w-[30ch] font-serif text-[clamp(1.05rem,1.4vw,1.3rem)] leading-[1.5] text-night-ink/90 [text-shadow:0_2px_24px_rgb(3_5_11/0.95)]">{b.p.line}</p>
-              <p className="kicker mt-5 max-w-[46ch] text-[14px]! leading-[1.9] text-night-ink/80 normal-case tracking-[0.06em]">{b.p.tech}</p>
-              <div className="mt-6 flex flex-wrap gap-3">
-                {b.p.link && (
-                  <a href={b.p.link} {...ext} className={BTN}>
-                    {b.p.linkLabel} ↗
-                  </a>
-                )}
-                {b.p.github && (
-                  <a href={b.p.github} {...ext} className={BTN}>
-                    Code ↗
-                  </a>
-                )}
-                {/* No public build or repo yet: the row still offers a way in. */}
-                {!b.p.link && !b.p.github && (
-                  <a href={`mailto:${CONTACT.email}?subject=${encodeURIComponent(b.p.title)}`} className={BTN}>
-                    Ask about it ↗
-                  </a>
-                )}
-              </div>
-            </article>
-            </Fragment>
-          ))}
-          {/* The plate only names the film; its card (above, always up) carries the pitch and the links. */}
-          {CAPTIONS.map(c => (
-            <p key={c.p.id} ref={bindCap(c.i)} className="film-caption pointer-events-none opacity-0">
-              <span className="kicker text-glow">
-                {String(c.i + 1).padStart(2, '0')} / {String(PROJECTS.length).padStart(2, '0')} · {c.p.title}
-              </span>
-              <span className="film-caption-cat font-mono text-[13px] tracking-[0.08em] text-night-ink/85">{c.p.shortCategory}</span>
-            </p>
-          ))}
-        </div>
-      </div>
-    </section>
-    <Lobby />
+      <ProjectGallery />
+      <Lobby />
     </>
   )
 }
 
-/*
- * After the films, the lobby: a paper sheet (z above Three's seam title) rises over the hall's ink drawing,
- * carrying a wall of posters and the lab's index, then clears through its faded hem onto bare paper, where
- * Three's title is uncovered and its journey inks in. The stage keeps drawing behind it, so Three still
- * compiles while the reader pauses here. Until the sheet has covered the screen, Three's seam title (which
- * keys off Two's end) is held back (index.css [data-lobby-ahead]), so it never announces Three over the lobby.
- */
 const ART = {
   // A voice, drawn as a waveform: bars from two sines.
   echoscribe: (
@@ -198,20 +67,141 @@ const ART = {
   ),
 }
 
+/*
+ * M1 (refs/design/scroll-integration-spec.md, section 2): the posters arrive as four small frames beside the heading,
+ * each one clipped to its own drawing, and open into the wall while the block is pinned. Every style here is a
+ * function of store.lobbyM1 alone, from sizes read once per refresh, so a scrub back, a reload or a jump lands in
+ * the same picture. The layout and the gate are scroll/m1.css.
+ */
+const M1 = '(min-width: 1100px) and (min-height: 560px) and (prefers-reduced-motion: no-preference)' // = scroll/m1.css
+const STAGGER = 0.05, HALF = 0.42 // poster i travels over the stage's clock -HALF + i * STAGGER .. HALF + i * STAGGER
+const seg = (x, a, b) => Math.min(1, Math.max(0, (x - a) / (b - a)))
+const mix = (a, b, t) => a + (b - a) * t
+const io3 = t => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+const faint = v => Math.max(0.001, v).toFixed(3) // never 0: a layer dropped at 0 is drawn afresh when it returns, a long frame
+const put = (el, prop, v) => { if (el['_' + prop] !== v) { el['_' + prop] = v; el.style[prop] = v } } // as lib/Beats.jsx: idle frames touch no styles
+
+function useM1(ref) {
+  useProgress(ref, 'lobbyM1', { start: 'top bottom', end: 'bottom bottom' })
+  useEffect(() => {
+    const m1 = ref.current, mq = matchMedia(M1)
+    const stick = m1.firstElementChild, head = stick.firstElementChild, wall = m1.querySelector('.lobby-wall'), chips = m1.querySelectorAll('.lobby-chips i')
+    const cards = [...wall.children].map(li => ({ li, ...Object.fromEntries(['shade', 'mv', 'face', 'art', 'links'].map(k => [k, li.querySelector('.one-sheet-' + k)])) }))
+    let on = false, H = 0, n = 1.7
+    const clear = () => [wall, ...cards.flatMap(c => [c.shade, c.mv, c.face, c.links])].forEach(el => ['maxWidth', 'pointerEvents', 'transform', 'clipPath', 'opacity'].forEach(k => put(el, k, '')))
+    const measure = () => {
+      put(wall, 'maxWidth', '')
+      m1.classList.remove('is-flow')
+      on = mq.matches
+      if (on) {
+        // A poster keeps its shape (its type is sized to its width): where the wall is taller than the room under
+        // the heading, the wall is made narrower. Under 220 px a poster (the wall's own narrowest at four columns)
+        // the block is not pinned at all: today's wall and entry.
+        const cs = getComputedStyle(stick), [{ li, face }] = cards
+        const room = stick.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.rowGap) - head.offsetHeight
+        if (li.offsetHeight > room) {
+          const w = Math.floor((room - (li.offsetHeight - face.offsetHeight)) / 1.5)
+          if (w >= 220) put(wall, 'maxWidth', cards.length * w + (cards.length - 1) * parseFloat(getComputedStyle(wall).columnGap) + 'px')
+          else on = false
+        }
+        m1.classList.toggle('is-flow', !on)
+      }
+      if (!on) return clear()
+      H = stick.offsetHeight
+      n = m1.offsetHeight / H
+      cards.forEach((c, i) => {
+        // The small frame is the face clipped to the drawing as drawn (the svg is fitted inside its box) and a margin.
+        // An svg has no offsetTop: its box is read against the face's, both through whatever scale the poster has at this moment.
+        const chip = chips[i], vb = c.art.viewBox.baseVal, f = c.face.getBoundingClientRect(), a = c.art.getBoundingClientRect(), z = f.width / c.face.offsetWidth
+        const mid = ((a.top + a.bottom) / 2 - f.top) / z
+        const half = Math.min(a.height, (a.width * vb.height) / vb.width) / z / 2 + parseFloat(getComputedStyle(c.art).marginBottom)
+        c.s = chip.offsetWidth / c.li.offsetWidth
+        c.top = mid - half // clipped off above the drawing, and below it
+        c.bottom = c.face.offsetHeight - mid - half
+        c.x = chip.offsetLeft - c.li.offsetLeft
+        c.y = chip.offsetTop + chip.offsetHeight / 2 - mid * c.s - c.li.offsetTop // the drawing's middle on the placeholder's
+        c.r = parseFloat(getComputedStyle(c.face).borderTopLeftRadius)
+      })
+    }
+    const render = () => {
+      if (!on) return
+      const s = (store.lobbyM1 ?? 0) * n, v = s < 1 ? s - 1 : (s - 1) / (n - 1) // -1..0 as the stage scrolls in, 0..1 while it is pinned
+      const lag = -Math.min(v, 0) * H // still to scroll before the stage pins
+      cards.forEach((c, i) => {
+        const t = io3(seg(v, i * STAGGER - HALF, i * STAGGER + HALF)), k = mix(c.s, 1, t)
+        const open = seg(t, 0.3, 1), shut = 1 - open // the frame opens over the last 70% of the travel, up and down from the drawing
+        // Each frame trails the page a little more than the last, so the row gathers as the stage arrives.
+        put(c.mv, 'transform', `translate3d(${mix(c.x, 0, t).toFixed(1)}px,${mix(c.y + lag * (0.06 + i * 0.045), 0, t).toFixed(1)}px,0) scale(${k.toFixed(4)})`)
+        // The radius is divided by the scale, so the corner is the same size on screen while the poster is small.
+        put(c.face, 'clipPath', shut ? `inset(${(c.top * shut).toFixed(1)}px 0 ${(c.bottom * shut).toFixed(1)}px round ${(c.r / k).toFixed(1)}px)` : 'none')
+        put(c.shade, 'opacity', faint(seg(t, 0.98, 1))) // the shadow lies where the poster rests, so it comes only as the poster lands on it
+        put(c.links, 'opacity', faint(seg(open, 0.7, 1))) // not visibility: a hidden link would drop out of the Tab order
+      })
+      put(wall, 'pointerEvents', v < HALF + (cards.length - 1) * STAGGER ? 'none' : '') // no hover or click on a poster until the last is whole
+    }
+    // A link focused while its poster is still a small frame, or a Contents jump to a poster (Book.jsx land() focuses
+    // the <li>; not a press on it), brings the page to where the posters are whole. A frame later: after the
+    // browser's own focus scroll and goToId's scrollIntoView, which aim at wherever the poster is at that moment.
+    const onFocus = e => {
+      const li = e.target.closest('.one-sheet')
+      if (!on || !li || !(e.target === li ? !li.matches(':active') : e.target.matches(':focus-visible'))) return
+      requestAnimationFrame(() => {
+        const top = m1.getBoundingClientRect().top + scrollY, span = m1.offsetHeight - innerHeight
+        if (scrollY < top + span * 0.7 || scrollY > top + span) scrollTo(0, top + span * 0.85)
+      })
+    }
+    const mode = () => { measure(); render(); ScrollTrigger.refresh() } // the block changes height with the mode
+    const onStore = key => key === 'lobbyM1' && render()
+    measure() // before the first render: the progress trigger was made, and has reported, before any refresh
+    render()
+    store.listeners.add(onStore)
+    ScrollTrigger.addEventListener('refreshInit', measure)
+    ScrollTrigger.addEventListener('refresh', render)
+    mq.addEventListener('change', mode)
+    m1.addEventListener('focusin', onFocus)
+    return () => {
+      store.listeners.delete(onStore)
+      ScrollTrigger.removeEventListener('refreshInit', measure)
+      ScrollTrigger.removeEventListener('refresh', render)
+      mq.removeEventListener('change', mode)
+      m1.removeEventListener('focusin', onFocus)
+      clear()
+    }
+  }, [ref])
+}
+
 function Lobby() {
   const ref = useRef(null)
-  useRunningHead(ref, LOBBY_HEAD)
+  const m1 = useRef(null)
+  useM1(m1)
   useEffect(() => {
     const el = ref.current, root = document.documentElement
     // Ahead of the sheet (it has not yet covered the screen): hold Three's seam title back.
     const hold = s => root.toggleAttribute('data-lobby-ahead', !s.isActive)
     const st = ScrollTrigger.create({ trigger: el, start: 'top top', end: 'max', onToggle: hold, onRefresh: hold })
     hold(st)
+    // The running head names the lobby's own sections too, as the Contents does (Book.jsx keeps its pills on paper for all of them).
+    // One function decides, for the lobby's own head too: ScrollTrigger runs callbacks in reverse on the way up, so two deciders overwrote each other.
+    // Whichever section is up names the head (the last one that is active); none: the lobby's own. Only while the lobby's own is
+    // active: two heads that end at one place are told one at a time, and the second still reads active while the first is told.
+    // They end where Three's head begins (ChapterThree.jsx: its top at the foot of the screen), so one of the two always names the page.
+    const heads = [] // declared first: create() calls onToggle at once when a reload restores the scroll past a trigger
+    const sync = () => {
+      const on = heads.filter(h => h.isActive).pop()
+      heads[0]?.isActive && store.set('chapterLabel', on.vars.id)
+    }
+    const head = (id, name, more) => heads.push(ScrollTrigger.create({ id: name, trigger: '#' + id, start: 'top 50%', ...more, onToggle: sync }))
+    head('also', LOBBY_HEAD, { endTrigger: '#three', end: 'top bottom' })
+    head('lab', 'Lab', { endTrigger: '#tools', end: 'top 50%' })
+    head('tools', 'Tools', { endTrigger: '#setup', end: 'top 50%' })
+    head('setup', 'My setup', { endTrigger: '#three', end: 'top bottom' })
+    sync() // the ones made active above were not in the list yet
     // Posters slide up and settle, the lab fades in: once, as each enters.
     const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && (e.target.classList.add('is-in'), io.unobserve(e.target))), { rootMargin: '0px 0px -12% 0px' })
     el.querySelectorAll('[data-enter]').forEach(n => io.observe(n))
     return () => {
       st.kill()
+      heads.forEach(h => h.kill())
       io.disconnect()
       root.removeAttribute('data-lobby-ahead')
     }
@@ -219,59 +209,70 @@ function Lobby() {
 
   return (
     <section ref={ref} id="also" aria-labelledby="also-title" className="relative z-[2]">
-      <div className="paper lobby-ground px-4 md:px-[6vw]">
+      <div className="lobby-ground px-4 md:px-[6vw]">
         <div className="mx-auto max-w-[80rem]">
-          <p className="poster text-stamp" style={{ '--s': 2.2 }}>Chapter Two · Also showing</p>
-          <h2 id="also-title" className="display-title mt-4 block text-[clamp(2.3rem,5.4vw,5.2rem)] leading-[0.92] text-ink"><span>Also</span> <span className="title-heavy">showing</span></h2>
-          <p className="mt-5 max-w-[38ch] font-serif text-lg text-ink/80">Four more projects, on the lobby wall.</p>
+          {/* M1 (useM1, scroll/m1.css): at 1100 px and up this block pins and the posters arrive as small frames. Below that the wrappers are plain boxes. */}
+          <div ref={m1} className="lobby-m1">
+            <div className="lobby-m1-stick">
+              <div className="lobby-m1-head">
+                <h2 id="also-title">More projects</h2>
+              </div>
+              <div className="lobby-chips" aria-hidden="true">{MORE_PROJECTS.map(p => <i key={p.id} />)}</div>
 
-          <ul data-enter className="lobby-wall mt-10 md:mt-14" aria-label="Also showing">
-            {ALSO_SHOWING.map((p, i) => (
-              <li key={p.id} id={`also-${p.id}`} className="one-sheet" style={{ '--i': i }} data-art={p.id}>
-                <article aria-labelledby={`also-${p.id}-t`}>
-                  <div className="one-sheet-face">
-                    <p className="kicker one-sheet-top">Tejas Govind presents</p>
-                    <svg className="one-sheet-art" viewBox="0 0 200 120" aria-hidden="true">{ART[p.id]}</svg>
-                    <h3 id={`also-${p.id}-t`} className="one-sheet-title">{p.title}</h3>
-                    {p.tag && <p className="one-sheet-tag">{p.tag}</p>}
-                    <p className="one-sheet-line">{p.line}</p>
-                    <p className="one-sheet-bill">{dots(p.bill)}</p>
-                    <span className="one-sheet-sweep" aria-hidden="true" />
-                  </div>
-                  <div className="mt-3 flex gap-2">
-                    {p.link && <a href={p.link} {...ext} className={LOBBY_BTN} aria-label={`${p.title}: live demo (opens in a new tab)`}>Live ↗</a>}
-                    {p.github && <a href={p.github} {...ext} className={LOBBY_BTN} aria-label={`${p.title}: code (opens in a new tab)`}>Code ↗</a>}
-                  </div>
-                </article>
-              </li>
-            ))}
-          </ul>
+              <ul data-enter className="lobby-wall mt-10 md:mt-14" aria-label="More projects">
+                {MORE_PROJECTS.map((p, i) => (
+                  <li key={p.id} id={`also-${p.id}`} className="one-sheet" style={{ '--i': i }} data-art={p.id}>
+                    <i className="one-sheet-shade" aria-hidden="true" />
+                    <div className="one-sheet-mv">
+                      <article aria-labelledby={`also-${p.id}-t`}>
+                        <div className="one-sheet-face">
+                          <p className="kicker one-sheet-top">{p.shortCategory}</p>
+                          <svg className="one-sheet-art" viewBox="0 0 200 120" aria-hidden="true">{ART[p.id]}</svg>
+                          <h3 id={`also-${p.id}-t`} className="one-sheet-title">{p.title}</h3>
+                          <p className="one-sheet-line">{p.line}</p>
+                          <p className="one-sheet-bill">{dots(p.bill)}</p>
+                          <span className="one-sheet-sweep" aria-hidden="true" />
+                        </div>
+                        <div className="one-sheet-links mt-3 flex gap-2">
+                          {p.link && <a href={p.link} {...ext} className={LOBBY_BTN} aria-label={`${p.title}: live demo (opens in a new tab)`}>Live ↗</a>}
+                          {p.github && <a href={p.github} {...ext} className={LOBBY_BTN} aria-label={`${p.title}: code (opens in a new tab)`}>Code ↗</a>}
+                        </div>
+                      </article>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
 
-          <div id="lab" data-enter className="lab mt-24 md:mt-32">
-            <p className="kicker text-stamp">Machine learning · private repos</p>
-            <h2 className="display-title mt-3 block text-[clamp(1.9rem,3.6vw,3.2rem)] leading-[0.95] text-ink"><span>In the</span> <span className="title-heavy">lab</span></h2>
-            <ol className="mt-8 border-t border-ink/25">
+          <div id="lab" data-enter className="lab mt-24 scroll-mt-[7.5rem] md:mt-32">
+            <div className="collection-head">
+              <h2>In the lab</h2>
+              <p>Machine learning experiments · Private repositories</p>
+            </div>
+            <ol>
               {LAB.map((p, i) => (
-                <li key={p.id} id={`lab-${p.id}`} className="lab-row border-b border-ink/15 py-5 md:py-6">
-                  <span className="kicker text-ink/55">L-{String(i + 1).padStart(2, '0')}</span>
-                  <div>
-                    <h3 className="font-display text-[1.35rem] leading-tight text-ink md:text-[1.6rem]">{p.title}</h3>
-                    <p className="mt-1.5 max-w-[60ch] font-serif text-[1.02rem] leading-snug text-ink/85">{p.does}</p>
-                    <p className="mt-2 font-mono text-[12.5px] leading-[1.7] tracking-[0.04em] text-ink/70">{p.how.join(' · ')}</p>
-                    {p.result && (
-                      <p className="mt-2 max-w-[70ch] font-serif text-[0.95rem] leading-snug text-ink/75">
-                        <span className="kicker mr-2 text-[10.5px]! text-ink/50">From the README</span>“{p.result}”
-                      </p>
-                    )}
-                  </div>
-                  <p className="lab-meta kicker text-[11px]! leading-[1.8] text-ink/55">
-                    <span className="block">Private repo</span>
-                    <span className="block normal-case tracking-[0.06em]">{dots(p.stack)}</span>
-                  </p>
+                <li key={p.id} id={`lab-${p.id}`}>
+                  <details onToggle={() => ScrollTrigger.refresh()}>
+                    <summary>
+                      <span className="collection-number">{String(i + 1).padStart(2, '0')}</span>
+                      <span className="lab-name">{p.title}</span>
+                      <span className="lab-desc">{p.does}</span>
+                    </summary>
+                    <div className="lab-notes">
+                      <p>{dots(p.stack)}</p>
+                      <div>
+                        <p>{p.how.join(' · ')}</p>
+                        {p.result && <blockquote>“{p.result}”</blockquote>}
+                      </div>
+                    </div>
+                  </details>
                 </li>
               ))}
             </ol>
           </div>
+          <Tools />
+          <Setup />
         </div>
       </div>
       {/* Bare paper under the hem, where Three's title is uncovered before its journey inks in. */}
@@ -279,7 +280,7 @@ function Lobby() {
     </section>
   )
 }
-const LOBBY_HEAD = 'Chapter Two · Also showing'
+const LOBBY_HEAD = 'More projects' // Book.jsx reads these names ('Lab' and 'My setup' too) for its paper pills
 // A dotted list that only wraps between items.
 const dots = s => s.split(' · ').map((t, k) => <Fragment key={t}>{k > 0 && ' · '}<span className="whitespace-nowrap">{t}</span></Fragment>)
-const LOBBY_BTN = 'inline-flex min-h-11 flex-1 items-center justify-center border border-ink/35 px-3 font-mono text-[12.5px] tracking-[0.14em] uppercase text-ink hover:bg-ink hover:text-paper'
+const LOBBY_BTN = 'inline-flex min-h-11 items-center'

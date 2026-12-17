@@ -23,13 +23,10 @@
   - *Real-time Latency vs. Model Ensemble Compute*: High-parameter LLMs like LLaMA-3 introduce latency spikes. To maintain sub-2-second end-to-end system latency, light-weight feature extraction (MediaPipe landmarks and spatial bounding boxes) runs on continuous streams, while LLM calls are asynchronous and triggered only when confidence thresholds in XGBoost drop below safe boundaries.
   - *Deployment*: Hosted as asynchronous microservices on GCP with fast JSON schemas via FastAPI.
 
-### 2. CineSearch (Intelligent Movie Search & Discovery)
-- **Domain**: Web Application / Recommendation & Search Architecture.
-- **Frameworks & Tech**: React, Web API indexing, Vector-based similarity search, CSS Glassmorphism, WebP Media Pipeline.
-- **Architecture**: A cinematic discovery platform enabling high-speed multi-parametric filtering across genres, ratings, runtime, release eras, and semantic similarity.
-- **Trade-offs & Decisions**:
-  - *Client-side In-memory Indexing vs. Remote API Fetching*: Optimized data structures to allow zero-latency client-side instant filtering across extensive film catalogs without incurring per-query network latency or rate-limiting constraints.
-  - *Asset Pipeline*: Applied aggressive WebP image conversion and responsive lazy loading to maintain high visual aesthetic standards without compromising Initial Page Load (LCP) performance.
+### 2. Yudhveer
+- **Domain**: Browser Game / 3D Action.
+- **Frameworks & Tech**: TypeScript, Three.js, Rapier, Vite.
+- **Summary**: A sword-and-shield campaign in the browser: five chapters, bosses, deflects. Playable at https://yudhveer.pages.dev (code: https://github.com/TejasGov/Yudhveer).
 
 ### 3. Revere – Wearable AI Smart Glasses Prototype
 - **Domain**: Wearable Hardware / Edge AI / Assistive Healthcare for Alzheimer's.
@@ -46,7 +43,12 @@
 - **Trade-offs & Decisions**:
   - Replaced heavy CNN classifiers with MediaPipe 3D hand landmark vectors and custom vector math via NumPy, reducing memory footprint by over 80% and making real-time web deployment seamless.
 
-### 5. Portfolio OS (iOS Desktop Web Application)
+### 5. Commit City
+- **Domain**: Data Visualisation / Web.
+- **Frameworks & Tech**: HTML, CSS, JavaScript.
+- **Summary**: A year of GitHub commits, built into a city you can fly around (code: https://github.com/TejasGov/github-isometric-city).
+
+### 6. Portfolio OS (the 2023 edition of the portfolio, at /os/)
 - **Domain**: System UI & Modern Web Performance.
 - **Frameworks & Tech**: React, Framer Motion, GSAP, Three.js, Vanilla CSS Design Tokens.
 - **Architecture**: Interactive OS desktop interface mimicking macOS/iOS window management, dynamic docking, ambient visual shaders, keyboard spotlight search (`Cmd+K`), and accessible semantic data layers for search engines and AI crawlers.

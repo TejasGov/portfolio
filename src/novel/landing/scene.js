@@ -4,12 +4,13 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { sound } from '../lib/sound'
+import { compilePasses, compilePrograms, loadTextureImage } from '../lib/webgl'
 import { sfx } from './audio'
+import { makePortals } from './portals'
 
 /*
  * The landing (Landing.jsx mounts it, then imports this module, which runs once): a stone circle under the Milky
@@ -20,7 +21,7 @@ import { sfx } from './audio'
  *
  * The opening: a loader; the circle as points under the stars, waiting for a hold (it goes in by itself after 7 s);
  * a wave of light turns the points to stone; points stream in from every star in the sky to form the bust; the name
- * drops onto the floor letter by letter. After that the halo's light, the lanterns' flames, the mist, the dust and
+ * drops onto the floor letter by letter. After that the portals, the lanterns' flames, the mist, the dust and
  * the moonlight move, and the bust parts around the pointer. Scrolling swings round the circle and up into the Milky
  * Way as the bust goes home to the stars, then fades to black into the Prologue's booth.
  * ?instant skips the opening (for review). Sound follows the site's switch (lib/sound.js).
@@ -35,17 +36,30 @@ const canvas = $('gl'), section = $('landing'), sheet = $('sheet'), veil = $('ve
 // The billing rides in the footer here: the name stands low on the floor, as in the concept.
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
-renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 1.75))
+renderer.debug.checkShaderErrors = import.meta.env.DEV
+renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 1.75, Math.max(1, Math.sqrt(4_000_000 / (innerWidth * innerHeight)))))
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.0
 const scene = new THREE.Scene()
 scene.background = new THREE.Color('#020204')
 const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 220)
 
-const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 })
+const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: renderer.getPixelRatio() > 1.3 ? 0 : 4 })
 const composer = new EffectComposer(renderer, rt)
 composer.addPass(new RenderPass(scene, camera))
-const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.55, 0.6, 0.85)
+const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.44, 0.62, 0.68)
+// Limit highlights BEFORE the first blur. One invalid half-float sample can
+// otherwise spread across a whole frame through the five bloom levels.
+bloom.materialHighPassFilter.fragmentShader = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform float luminosityThreshold;
+  varying vec2 vUv;
+  void main() {
+    vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 4.0);
+    float peak = max(c.r, max(c.g, c.b));
+    float glow = smoothstep(luminosityThreshold - .16, luminosityThreshold + .24, mix(luminance(c), peak, .32));
+    gl_FragColor = vec4(c * glow, 1.);
+  }`
 composer.addPass(bloom)
 const grade = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
@@ -54,20 +68,43 @@ const grade = new ShaderPass({
     uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; varying vec2 vUv;
     float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0., 24.);
       vec2 v = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
       c *= 1.0 - 0.55 * smoothstep(0.35, 1.15, length(v)); // vignette
       c += vec3(0.0016, 0.0026, 0.0045) * (1.0 - smoothstep(0.0, 0.05, dot(c, vec3(0.33)))); // the blacks lift to a deep blue
       c += (h(vUv * uRes + fract(uTime) * 91.0) - 0.5) * 0.006; // grain
-      gl_FragColor = vec4(c, 1.0);
+      gl_FragColor = vec4(max(c, vec3(0.)), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
 })
+// Grade directly into the display. No extra full-size multisampled copy.
+grade.needsSwap = false
 composer.addPass(grade)
-composer.addPass(new OutputPass())
 
 // ---------------------------------------------------------------------------------------------- shared GLSL
 const HEAD = new THREE.Vector3(0, 3.3, 0), HEAD_H = 2.2 // the head's centre and height; the shoulders fade out just above the pool
 const NAME_Z = 5.5 // standing on the floor in front of the pool, so the pool shows above it
+const doorLights = {
+  uDoorPos: { value: Array.from({ length:4 }, () => new THREE.Vector2()) },
+  uDoorTint: { value: Array.from({ length:4 }, () => new THREE.Color(0)) },
+}
+const spill = /* glsl */ `
+  uniform vec2 uDoorPos[4];
+  uniform vec3 uDoorTint[4];
+  vec3 doorway(vec3 w, vec3 n) {
+    // Each threshold glows along its height. Use the nearest point on that
+    // column and the mapped surface normal so light follows the chipped edges.
+    vec3 sum = vec3(0.);
+    for (int i=0;i<4;i++) {
+      vec2 d = uDoorPos[i] - w.xz;
+      vec3 ray = vec3(d.x,clamp(w.y,.85,4.1)-w.y,d.y);
+      float r = dot(ray,ray) + .08;
+      sum += uDoorTint[i] * (.025 + max(0.,dot(ray,n)*inversesqrt(r))) / (1.+r*r);
+    }
+    return sum;
+  }
+`
 const U = {
   uTime: { value: 0 }, // seconds since the page started
   uT: { value: -100 }, // seconds since the opening began
@@ -93,7 +130,8 @@ const GLSL = /* glsl */ `
     return mix(a, b, f.z);
   }
   float fbm3(vec3 p) { float a = 0.0, w = 0.5; for (int i = 0; i < 5; i++) { a += w * noise3(p); p *= 2.07; w *= 0.5; } return a; }
-  float fogK(float d) { return 1.0 - exp(-pow(d * 0.034, 1.6)); }
+  float fogK(float d) { return 1.0 - exp(-pow(max(0.,d) * 0.034, 1.6)); }
+  float gaussian(float x) { return exp(-x*x); }
   // The baked radiance, log-encoded by scripts/landing/stage.py (a = 400, rmax = 10).
   // Light alone: stage.py bakes every surface as flat grey (0.25), so dividing it out leaves the light falling there.
   vec3 decode(vec3 c) { return (exp(c * log(1.0 + 4000.0)) - 1.0) / 400.0 / 0.25; }
@@ -102,7 +140,7 @@ const GLSL = /* glsl */ `
   // The light wave: how lit a point is, and the bright band at the wave's front.
   vec2 reveal(vec3 w) {
     float front = uReveal - (length(w - vec3(0.0, 0.8, 0.0)) + 1.6 * noise(w.xz * 0.35 + w.y * 0.2));
-    return vec2(smoothstep(0.0, 3.5, front), exp(-pow(front * 0.8, 2.0)));
+    return vec2(smoothstep(0.0, 3.5, front), gaussian(front * 0.8));
   }
   // The lanterns' flames breathe: the baked light near each one rises and falls a little.
   float flicker(vec3 w) {
@@ -114,10 +152,26 @@ const GLSL = /* glsl */ `
 
 // ---------------------------------------------------------------------------------------------- the stage (baked)
 const manager = new THREE.LoadingManager()
-const texLoader = new THREE.TextureLoader(manager)
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+const yieldToBrowser = () => window.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0))
+
+const textures = []
+let upload = Promise.resolve()
+function texture(url, flip = true) {
+  const t = new THREE.Texture()
+  t.flipY = flip
+  textures.push(loadTextureImage(url, flip, manager).then(data => {
+    t.image = data
+    t.needsUpdate = true
+    // Only one texture upload per frame. Several 4K maps together used to
+    // occupy the entire first render, freezing the opening animation.
+    upload = upload.then(nextFrame).then(() => renderer.initTexture(t))
+    return upload
+  }))
+  return t
+}
 const bakedTex = url => {
-  const t = texLoader.load(url)
-  t.flipY = false // glTF UVs
+  const t = texture(url, false)
   t.colorSpace = THREE.NoColorSpace // log-encoded data, not colour
   t.anisotropy = 8
   return t
@@ -127,7 +181,7 @@ const floorMap = bakedTex('/landing/stage_floor.webp')
 // The surfaces, as bricelab.dev builds them: photo-scanned textures tiling at their true scale over the baked light.
 // CC0 scans from Poly Haven (polyhaven.com): dark_rock for the stones, monastery_stone_floor for the floor.
 const scan = (url, srgb) => {
-  const t = texLoader.load(url)
+  const t = texture(url)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
   t.anisotropy = 8
@@ -137,7 +191,7 @@ const rockDiff = scan('/landing/rock_diff.webp', true), rockNor = scan('/landing
 const slabDiff = scan('/landing/slab_diff.webp', true), slabNor = scan('/landing/slab_nor.webp'), slabRough = scan('/landing/slab_rough.webp')
 
 const stonesMat = new THREE.ShaderMaterial({
-  uniforms: { ...U, uMap: { value: stonesMap }, uDiff: { value: rockDiff }, uNor: { value: rockNor } },
+  uniforms: { ...U, ...doorLights, uMap: { value: stonesMap }, uDiff: { value: rockDiff }, uNor: { value: rockNor } },
   vertexShader: /* glsl */ `
     varying vec2 vMapUv; varying vec3 vWorld, vNormal; varying float vDist;
     void main() {
@@ -149,6 +203,7 @@ const stonesMat = new THREE.ShaderMaterial({
     }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D uMap, uDiff, uNor; uniform float uExposure;
+    ${spill}
     varying vec2 vMapUv; varying vec3 vWorld, vNormal; varying float vDist;
     ${GLSL}
     void main() {
@@ -169,7 +224,10 @@ const stonesMat = new THREE.ShaderMaterial({
       float moss = smoothstep(1.4, 0.1, vWorld.y + 0.8 * noise(vWorld.xz * 1.3 + vWorld.y)) * smoothstep(0.42, 0.7, noise(vWorld.xz * 2.1 + vWorld.y * 1.7)) * (1.0 - smoothstep(0.4, 0.8, n.y)) * 0.8;
       vec3 surface = mix(grade(alb) * 3.2, vec3(0.1, 0.14, 0.075), moss * 0.7); // the scan is very dark rock: brought up to weathered grey
       vec2 r = reveal(vWorld);
-      vec3 col = surface * decode(texture2D(uMap, vMapUv).rgb) * uExposure * relief * flicker(vWorld) * r.x + WAVE * r.y * 0.05;
+      // Even before entry the archways need a little skylight to frame the portals.
+      float stoneLight = mix(.48 * uBlueprint, 1., r.x);
+      vec3 col = surface * decode(texture2D(uMap, vMapUv).rgb) * uExposure * relief * flicker(vWorld) * stoneLight + WAVE * r.y * 0.05;
+      col += doorway(vWorld, np) * (surface * 2.9 + vec3(.055)) * (1. - .6*smoothstep(.8,4.9,vWorld.y));
       gl_FragColor = vec4(mix(col, ${BG}, fogK(vDist)), 1.0);
     }`,
 })
@@ -180,10 +238,10 @@ let floor = null
 function makeFloor(geo) {
   geo.rotateX(Math.PI / 2) // Reflector wants its plane facing +z; it's turned back flat below
   floor = new Reflector(geo, {
-    clipBias: 0.003, textureWidth: 2, textureHeight: 2,
+    clipBias: 0.003, textureWidth: 2, textureHeight: 2, multisample: 0,
     shader: {
       name: 'StageFloor',
-      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, ...U, uMap: { value: floorMap }, uDiff: { value: slabDiff }, uNor: { value: slabNor }, uRough: { value: slabRough } },
+      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, ...U, ...doorLights, uMap: { value: floorMap }, uDiff: { value: slabDiff }, uNor: { value: slabNor }, uRough: { value: slabRough } },
       vertexShader: /* glsl */ `
         uniform mat4 textureMatrix;
         varying vec4 vUv; varying vec2 vMapUv; varying vec3 vWorld; varying float vDist;
@@ -196,10 +254,11 @@ function makeFloor(geo) {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tDiffuse, uMap, uDiff, uNor, uRough; uniform float uTime, uExposure, uShock, uNameHalf, uNameZ;
+        ${spill}
         varying vec4 vUv; varying vec2 vMapUv; varying vec3 vWorld; varying float vDist;
         ${GLSL}
         // A thin bright line at radius R.
-        float line(float r, float R, float w) { return exp(-pow((r - R) / w, 2.0)); }
+        float line(float r, float R, float w) { return gaussian((r - R) / w); }
         void main() {
           float r = length(vWorld.xz);
           float pool = 1.0 - smoothstep(2.33, 2.37, r);
@@ -211,6 +270,7 @@ function makeFloor(geo) {
           vec3 key = normalize(vec3(0.0, 0.35, 1.0));
           float relief = clamp(1.0 + 1.8 * (dot(np, key) - key.y), 0.4, 1.8);
           vec3 lit = alb * 1.1 * decode(texture2D(uMap, vMapUv).rgb) * uExposure * relief * flicker(vWorld);
+          lit += doorway(vWorld,np) * alb * 2.2;
 
           // Reflection: the pool is still, dark water. The flagstones are wet: the reflection ripples over their relief
           // and smears where the stone is rough; the joints hold no water.
@@ -240,105 +300,103 @@ function makeFloor(geo) {
           }
           rings += step(0.9, fract(a / 6.2831853 * 120.0)) * step(4.2, r) * step(r, 4.4) * 0.35; // a band of fine ticks
           vec2 rv = reveal(vWorld);
-          col = col * rv.x + vec3(0.18, 0.72, 0.92) * min(rings, 1.2) * (0.5 * rv.x + 0.6 * rv.y + 0.2 * uBlueprint * (1.0 - rv.x)) * (1.0 - pool) + WAVE * rv.y * 0.03 * (1.0 - pool);
+          vec3 inlay = mix(vec3(.20,.19,.17),vec3(.47,.55,.65), wet) * (.18 + .36 * wet);
+          col = col * mix(.38 * uBlueprint, .8, rv.x) + inlay * min(rings, 1.2) * (0.42 * rv.x + 0.6 * rv.y + 0.2 * uBlueprint * (1.0 - rv.x)) * (1.0 - pool) + WAVE * rv.y * 0.03 * (1.0 - pool);
 
           // The name's landing: a shock that runs out from the line of letters.
           float dn = distance(vWorld.xz, vec2(clamp(vWorld.x, -uNameHalf, uNameHalf), uNameZ));
           float tau = uTime - uShock;
-          col += WAVE * exp(-pow((dn - tau * 7.0) * 1.6, 2.0)) * exp(-tau * 1.3) * step(0.0, tau) * 0.22;
+          col += WAVE * gaussian((dn - tau * 7.0) * 1.6) * exp(-max(0., tau) * 1.3) * step(0.0, tau) * 0.22;
 
           gl_FragColor = vec4(mix(col, ${BG}, fogK(vDist)), 1.0);
         }`,
     },
   })
-  for (const k in U) floor.material.uniforms[k] = U[k] // Reflector clones its uniforms: share the live ones again
+  Object.assign(floor.material.uniforms, U, doorLights) // Reflector clones its uniforms: share the live ones again
+  // Use the exact textures scheduled for upload, even if the mesh arrived first.
+  const maps = { uMap: floorMap, uDiff: slabDiff, uNor: slabNor, uRough: slabRough }
+  for (const [key, map] of Object.entries(maps)) floor.material.uniforms[key].value = map
   floor.rotation.x = -Math.PI / 2
   scene.add(floor)
 }
 
-const gltfLoader = new GLTFLoader(manager).setDRACOLoader(new DRACOLoader().setDecoderPath('/draco/'))
+const draco = new DRACOLoader(manager).setDecoderPath('/draco/').preload()
+const gltfLoader = new GLTFLoader(manager).setDRACOLoader(draco)
+const metadata = fetch('/landing/stage_meta.json').then(r => r.json())
+export let portals
 const stageReady = Promise.all([
   gltfLoader.loadAsync('/landing/stage.glb'),
-  fetch('/landing/stage_meta.json').then(r => r.json()),
-]).then(([gltf, meta]) => {
+  metadata,
+]).then(async ([gltf, meta]) => {
+  portals = makePortals({ scene, camera, canvas, feet: meta.feet, reduce, lights: doorLights })
   U.uLantern0.value.fromArray(meta.lanterns[0])
   U.uLantern1.value.fromArray(meta.lanterns[1])
   lanternGlows.forEach((g, k) => g.position.fromArray(meta.lanterns[k]))
-  const plants = makePlants(meta.feet) // the loader waits for them too
-  gltf.scene.traverse(o => {
-    if (!o.isMesh) return
+  const meshes = []
+  gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o) })
+  for (const o of meshes) {
     o.updateWorldMatrix(true, false)
     const geo = o.geometry.clone().applyMatrix4(o.matrixWorld)
     if (o.name.startsWith('floor')) makeFloor(geo)
     else {
       const mesh = new THREE.Mesh(geo, stonesMat)
       scene.add(mesh)
-      makeBlueprint(mesh)
+      await makeBlueprint(mesh)
     }
-  })
-  return plants
+  }
 })
 
-// The sky. All round: deep blue night and sharp procedural stars. Behind the stones: a painted Milky Way
-// (public/landing/sky.webp) on a curved backdrop, its band fitted into the strip of sky the camera sees, its
-// edges dissolving into the night round it. The painted stars are soft at this size, so sharp ones are drawn over.
-const STARS = /* glsl */ `
-  float stars(vec3 d, float scale, float keep) {
-    vec3 g = d * scale, id = floor(g), f = fract(g) - 0.5;
-    vec3 o = vec3(hash3(id), hash3(id + 3.1), hash3(id + 7.7)) - 0.5;
-    float on = step(keep, hash3(id + 1.3));
-    float tw = 0.65 + 0.35 * sin(uTime * (0.5 + hash3(id) * 2.0) + hash3(id) * 60.0);
-    return on * tw * (0.4 + 0.6 * hash3(id + 9.1)) * smoothstep(0.1, 0.0, length(f - o * 0.7));
-  }
-  vec3 night(vec3 d) {
-    vec3 col = vec3(0.004, 0.007, 0.018) + vec3(0.02, 0.035, 0.06) * exp(-max(d.y, 0.0) * 6.0);
-    return col + vec3(0.9, 0.94, 1.0) * (stars(d, 150.0, 0.94) * 0.9 + stars(d, 320.0, 0.92) * 0.45);
-  }
-`
-const sky = new THREE.Mesh(new THREE.SphereGeometry(110, 64, 32), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false,
-  uniforms: U,
-  vertexShader: /* glsl */ `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */ `
-    uniform float uTime;
-    varying vec3 vDir;
-    ${GLSL}
-    ${STARS}
-    void main() {
-      vec3 d = normalize(vDir);
-      gl_FragColor = vec4(night(d) * smoothstep(-0.03, 0.08, d.y) * max(smoothstep(14.0, 34.0, uReveal), 0.32 * uBlueprint), 1.0);
-    }`,
-}))
-scene.add(sky)
-const SKY_ARC = THREE.MathUtils.degToRad(140), SKY_R = 100 // a 21:9 4K panorama over 140 degrees: about the screen's own pixel density
-const skyTex = texLoader.load(phone ? '/landing/sky-phone.webp' : '/landing/sky.webp') // 4096 px (2048 on phones), from a 6256 px FLUX 3 render
+// The sky. One celestial sphere in both the main view and the pool. The Milky Way
+// is a layer of light on this sphere, so its limits can never eclipse the stars.
+const skyTex = texture(phone ? '/landing/sky-phone.webp' : '/landing/sky.webp')
 skyTex.colorSpace = THREE.SRGBColorSpace
-skyTex.anisotropy = 8
-skyTex.generateMipmaps = true
-const backdrop = new THREE.Mesh(
-  new THREE.CylinderGeometry(SKY_R, SKY_R, 1, 96, 1, true, Math.PI - SKY_ARC / 2, SKY_ARC),
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(110, 96, 48, Math.PI / 2),
   new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, transparent: true,
-    uniforms: { ...U, uSky: { value: skyTex } },
-    vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vDir; void main() { vUv = uv; vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { ...U, uSky: { value: skyTex }, uTime: reduce ? { value: 0 } : U.uTime },
+    vertexShader: /* glsl */ `
+      varying vec2 vMap; varying vec3 vDir;
+      void main() {
+        // The seam faces due south, well beyond the painted band's extent.
+        vMap = vec2(0.464, 0.185) + vec2(0.5 - uv.x, uv.y - 0.5) * vec2(2.64, 2.84);
+        vDir = position;
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+      }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uSky; uniform float uTime;
-      varying vec2 vUv; varying vec3 vDir;
-      ${GLSL}
-      ${STARS}
+      uniform sampler2D uSky; uniform float uTime, uReveal, uBlueprint;
+      varying vec2 vMap; varying vec3 vDir;
+      float stars(vec3 d) {
+        // Directional cells keep the pinpricks fixed even across the UV seam.
+        vec3 g = d * 184.0, cell = floor(g);
+        vec3 h = fract(cell * vec3(0.1031, 0.1030, 0.0973));
+        h += dot(h, h.yxz + 33.33);
+        vec3 seed = fract((h.xxy + h.yxx) * h.zyx);
+        vec3 delta = fract(g) - 0.5 - (seed - 0.5) * 0.56;
+        float radius = clamp(1.3 * length(dFdy(g)), 0.12, 0.215);
+        float core = 1.0 - smoothstep(0.0, radius, length(delta));
+        float power = fract(dot(seed, vec3(7.3, 12.5, 5.9)));
+        float twinkle = 0.87 + 0.13 * sin(uTime * (0.5 + seed.y) + seed.x * 40.0);
+        return core * twinkle * pow(power, 5.0);
+      }
       void main() {
         vec3 d = normalize(vDir);
-        vec3 paint = texture2D(uSky, vec2(1.0 - vUv.x, mix(0.12, 0.72, vUv.y))).rgb; // the strip with the band in it, at its true proportions
-        paint = pow(paint, vec3(1.1)) * 0.85;
-        float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x) * smoothstep(1.0, 0.8, vUv.y);
-        vec3 col = mix(night(d), paint, edge);
-        gl_FragColor = vec4(col * smoothstep(-0.03, 0.06, d.y) * max(smoothstep(14.0, 34.0, uReveal), 0.16 * uBlueprint), 1.0);
+        vec3 paint = texture2D(uSky, vMap).rgb;
+        float band = (1.0 - smoothstep(0.29, 0.50, abs(vMap.x - 0.5)))
+                   * (1.0 - smoothstep(0.80, 1.0, vMap.y));
+        // Let the eye adjust as the camera leaves the illuminated foreground.
+        float exposure = mix(0.28, 0.14, smoothstep(4.0, 13.0, cameraPosition.z));
+        vec3 night = vec3(0.003, 0.005, 0.013) + pow(paint, vec3(1.12)) * band * exposure;
+        night += vec3(0.52, 0.64, 0.83) * stars(d);
+        vec3 haze = vec3(0.012, 0.019, 0.037);
+        vec3 col = mix(haze, night, smoothstep(-0.05, 0.13, d.y));
+        float light = max(smoothstep(14.0, 34.0, uReveal), 0.20 * uBlueprint);
+        gl_FragColor = vec4(col * light, 1.0);
       }`,
   }),
 )
-backdrop.scale.y = SKY_R * Math.tan(THREE.MathUtils.degToRad(33)) + 6 // from just under the horizon to 33 degrees up
-backdrop.position.y = backdrop.scale.y / 2 - 6
-scene.add(backdrop)
+sky.renderOrder = 1 // let opaque stones and floor occlude the sky before shading it
+scene.add(sky)
 
 // The hills: a low dark ridge all round on the horizon, seen through the gaps between the stones, lost in haze.
 {
@@ -361,7 +419,7 @@ scene.add(backdrop)
       ${GLSL}
       void main() { // dark land, a breath of haze along its crest
         vec3 col = ${BG} * 0.55 + vec3(0.01, 0.016, 0.03) * smoothstep(-1.0, 6.0, vY);
-        gl_FragColor = vec4(col * smoothstep(14.0, 34.0, uReveal), 1.0);
+        gl_FragColor = vec4(col * max(.37*uBlueprint, smoothstep(14.0, 34.0, uReveal)), 1.0);
       }`,
   })))
 }
@@ -426,7 +484,7 @@ const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.6, 11, 48, 1, tru
       float core = pow(abs(dot(normalize(vec3(vN.x, 0.0, vN.z)), normalize(vec3(v.x, 0.0, v.z)))), 2.5); // dense where we look through its middle
       float motes = 0.75 + 0.25 * noise(vec2(atan(vN.z, vN.x) * 3.0, vY * 9.0 + uTime * 0.25));
       float a = core * motes * smoothstep(0.0, 0.35, vY) * smoothstep(1.0, 0.6, vY) * smoothstep(3.5, 6.0, uT);
-      gl_FragColor = vec4(vec3(0.42, 0.6, 0.9) * a * 0.09, 1.0);
+      gl_FragColor = vec4(vec3(0.42, 0.6, 0.9) * a * 0.032, 1.0);
     }`,
 }))
 shaft.position.set(HEAD.x - 0.6, HEAD.y + 3.6, HEAD.z - 0.3)
@@ -434,7 +492,7 @@ shaft.rotation.z = 0.12 // the moon is a little to the left, high behind
 scene.add(shaft)
 
 const glows = []
-const aura = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glowMat('#6fb6ff', 0.2, 0))
+const aura = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glowMat('#6fb6ff', 0.055, 0))
 aura.scale.set(7.5, 7.5, 1)
 aura.position.set(HEAD.x, HEAD.y - 0.6, HEAD.z - 0.8)
 glows.push(aura)
@@ -479,27 +537,6 @@ const mist = new THREE.Points(mistGeo, new THREE.ShaderMaterial({
 mist.frustumCulled = false
 scene.add(mist)
 
-// The halo: two fine rings tilted round the head, like a planet's, a soft comet of light running each.
-const haloMat = (speed, phase) => new THREE.ShaderMaterial({
-  uniforms: { ...U, uSpeed: { value: speed }, uPhase: { value: phase } },
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */ `
-    uniform float uTime, uT, uSpeed, uPhase; varying vec2 vUv;
-    void main() {
-      float comet = pow(0.5 + 0.5 * cos((vUv.x - uTime * uSpeed - uPhase) * 6.2831853), 24.0);
-      float on = smoothstep(3.4, 5.4, uT); // the halo lights as the bust forms
-      gl_FragColor = vec4(vec3(0.62, 0.86, 1.0) * (0.55 + 1.4 * comet) * on, 1.0);
-    }`,
-})
-const halo = new THREE.Group()
-const halo1 = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.012, 8, 480), haloMat(0.045, 0))
-const halo2 = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.008, 8, 480), haloMat(-0.03, 0.5))
-halo.add(halo1, halo2)
-halo.position.set(HEAD.x, HEAD.y - 0.45, HEAD.z)
-halo.rotation.set(1.36, 0, -0.3) // tipped nearly flat and tilted, crossing in front of the neck and behind the head
-scene.add(halo)
-
 // Dust in the air, drifting up through the light.
 const DUST = phone ? 1500 : 3000
 const dustPos = new Float32Array(DUST * 3), dustSeed = new Float32Array(DUST)
@@ -521,8 +558,9 @@ const dust = new THREE.Points(dustGeo, new THREE.ShaderMaterial({
       p.y = mod(p.y + uTime * (0.03 + 0.06 * aSeed), 12.0);
       p.x += sin(uTime * 0.12 + aSeed * 40.0) * 0.3;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
-      gl_PointSize = uSize * (0.4 + aSeed) / -mv.z;
+      gl_PointSize = uSize * (0.4 + aSeed) / max(6., -mv.z);
       vA = (0.12 + 0.3 * aSeed) * (1.0 - fogK(-mv.z)) * smoothstep(0.0, 1.0, p.y) * smoothstep(12.0, 9.0, p.y) * reveal(p).x;
+      vA *= smoothstep(0.5, 3., -mv.z);
       gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: /* glsl */ `
@@ -538,14 +576,19 @@ scene.add(dust)
 // ---------------------------------------------------------------------------------------------- the blueprint
 // Before the light, the stone circle is there only as points: fine, cool, sampled over every stone's surface (as
 // bricelab.dev shows its atrium as points before it materialises). The wave turns them to stone as it passes.
-function makeBlueprint(mesh) {
+async function makeBlueprint(mesh) {
+  let deadline = performance.now() + 8
   const n = phone ? 11000 : 26000
   const sampler = new MeshSurfaceSampler(mesh).build()
   const pos = new Float32Array(n * 3), seed = new Float32Array(n), v = new THREE.Vector3()
   for (let i = 0; i < n; i++) {
     sampler.sample(v)
-    pos.set([v.x, v.y, v.z], i * 3)
+    v.toArray(pos, i * 3)
     seed[i] = Math.random()
+    if (i % 4096 === 0 && performance.now() >= deadline) {
+      await yieldToBrowser()
+      deadline = performance.now() + 8
+    }
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
@@ -586,8 +629,7 @@ const PLANTS = {
   moss: { url: '/landing/plants/moss_01/moss_01.gltf', tex: 'moss_01', size: [0.07, 0.14], wide: true },
 }
 const plantTex = (name, file, srgb) => {
-  const t = texLoader.load(`/landing/plants/${name}/textures/${file}`)
-  t.flipY = false // glTF UVs
+  const t = texture(`/landing/plants/${name}/textures/${file}`, false)
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
   return t
 }
@@ -621,10 +663,15 @@ const plantMat = name => new THREE.ShaderMaterial({
       gl_FragColor = vec4(mix(alb * light * 0.75 * reveal(vWorld).x, ${BG}, fogK(vDist)), 1.0);
     }`,
 })
-async function makePlants(feet) {
+async function makePlants() {
   const kinds = {}
   await Promise.all(Object.entries(PLANTS).map(async ([kind, def]) => {
-    const gltf = await gltfLoader.loadAsync(def.url)
+    // Only the geometry survives. Skip the scans' unused PBR materials and
+    // fetch the two maps our shader actually samples alongside the meshes.
+    const mat = plantMat(def.tex)
+    const model = await fetch(def.url).then(r => r.json())
+    for (const mesh of model.meshes) for (const primitive of mesh.primitives) delete primitive.material
+    const gltf = await gltfLoader.parseAsync(model, THREE.LoaderUtils.extractUrlBase(def.url))
     const variants = []
     gltf.scene.updateMatrixWorld(true)
     gltf.scene.traverse(o => {
@@ -636,8 +683,9 @@ async function makePlants(feet) {
       const span = def.wide ? Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) : bb.max.y - bb.min.y
       variants.push({ g, span })
     })
-    kinds[kind] = { def, variants, mat: plantMat(def.tex), spots: [] }
+    kinds[kind] = { def, variants, mat, spots: [] }
   }))
+  const { feet } = await metadata
   const put = (kind, x, z, y = 0) => kinds[kind].spots.push([x, y, z])
   const clear = (x, z) => Math.hypot(x, z) > 3.05 && !(Math.abs(x) < 3.4 && z > 4.3 && z < 7.0) // the pool and the name stay clear
   feet.forEach(([x, z, w, d, yaw], i) => {
@@ -715,9 +763,13 @@ async function bustCloud(SW) {
   const ss = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
   const pos = [], bright = [], seed = []
   const aspect = SW / SH
+  let deadline = performance.now() + 8
   for (let iy = 1; iy < SH - 1; iy++) for (let ix = 1; ix < SW - 1; ix++) {
+    if (ix === 1 && iy % 8 === 0 && performance.now() >= deadline) {
+      await yieldToBrowser()
+      deadline = performance.now() + 8
+    }
     const u0 = ix / SW, v0 = iy / SH
-    // The shoulders fade out sideways and downward, like a bust's base dissolving: never a hard crop.
     // The shoulders fade out sideways and downward, like a bust's base dissolving: never a hard crop.
     const mask = (m[(iy * SW + ix) * 4 + 3] / 255) * (1 - ss(0.3, 0.5, Math.abs(u0 - 0.53))) * (1 - ss(0.66, 0.86, v0))
       * (v0 < 0.5 ? 1 : 1 - ss(0.84, 1.08, Math.hypot((u0 - 0.55) / 0.56, (v0 - 0.5) / 0.42))) // the shoulders' outer corners round off, like a bust's
@@ -727,7 +779,7 @@ async function bustCloud(SW) {
     const edge = Math.min(1, Math.hypot(gx, gy) * 2.2)
     const l = L(ix, iy)
     const t = Math.min(1, Math.max(0, (l - 0.06) / 0.7))
-    const shirt = v0 > 0.53 ? 0.72 : 1 // the pale shirt, a little under the face
+    const shirt = v0 > 0.53 ? 0.58 : 1
     const b = Math.min(1, 0.06 + 0.94 * Math.pow(t, 1.5) + 0.2 * edge) * (0.3 + 0.7 * mask) * shirt
     if (Math.random() > mask * (0.12 + 0.88 * b)) continue // stipple: dark areas get fewer points, so features read by density too
     const u = (ix + 0.25 + Math.random() * 0.5) / SW, v = (iy + 0.25 + Math.random() * 0.5) / SH
@@ -746,7 +798,7 @@ async function bustCloud(SW) {
     dir.randomDirection()
     dir.y = 0.12 + Math.abs(dir.y) * 0.88 // the sky, all round: never below the horizon
     dir.normalize().multiplyScalar((60 + Math.random() * 35) / HEAD_H)
-    start.set([dir.x, dir.y, dir.z], i * 3)
+    dir.toArray(start, i * 3)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
@@ -756,14 +808,14 @@ async function bustCloud(SW) {
   return g
 }
 
-const FU = { ...U, uForm: { value: 0 }, uScatter: { value: 0 }, uScan: { value: 9 }, uSize: { value: 30 },
-  uPtr: { value: new THREE.Vector3(0, 0, 9) }, uPtrVel: { value: new THREE.Vector3() }, uPtrK: { value: 0 } } // the pointer, in the bust's own space
+const FU = { ...U, uForm: { value: 0 }, uSize: { value: 30 }, uSide: { value: 0 },
+  uPtr: { value: new THREE.Vector3() }, uTrail: { value: new THREE.Vector3() }, uPtrK: { value: 0 } }
 const bustMat = new THREE.ShaderMaterial({
   uniforms: FU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   vertexShader: /* glsl */ `
     attribute vec3 aStart; attribute float aB, aSeed;
-    uniform float uTime, uForm, uScatter, uScan, uSize, uBlueprint, uPtrK; uniform vec3 uPtr, uPtrVel;
-    varying float vA, vScan;
+    uniform float uTime, uForm, uSize, uBlueprint, uPtrK, uSide; uniform vec3 uPtr, uTrail;
+    varying float vA, vFlow;
     void main() {
       float k = smoothstep(aSeed * 0.6, aSeed * 0.6 + 0.4, uForm); // each point leaves the sky at its own moment
       float e = 1.0 - pow(1.0 - k, 3.0); // fast, then settling
@@ -778,21 +830,24 @@ const bustMat = new THREE.ShaderMaterial({
       float ph = fract(uTime * (0.045 + 0.05 * aSeed) + aSeed * 7.0);
       float curl = uTime * 0.4 + aSeed * 30.0 + ph * 3.0;
       p += low * (vec3(-position.x * 0.45 * ph, -ph * 0.32, 0.0) + vec3(sin(curl), 0.0, cos(curl)) * 0.09 * ph);
-      // The pointer stirs it: points near it are pushed out and turned about it, dragged a little along its path, and
-      // spring back as it leaves. Their depth sets how far they go, so the bust parts in layers, not as a cut-out.
-      vec2 dp = p.xy - uPtr.xy;
-      float near = exp(-dot(dp, dp) / 0.05) * uPtrK * step(0.999, k);
-      float tw = (aSeed - 0.5) * 2.4;
-      vec2 swirl = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * normalize(dp + 1e-4);
-      p.xy += (swirl * (0.07 + 0.09 * aSeed) + uPtrVel.xy * (0.5 + aSeed)) * near;
-      p.z += near * (0.08 + 0.12 * fract(aSeed * 13.7));
-      vec3 away = normalize(position + vec3(aSeed - 0.5, fract(aSeed * 7.3) - 0.5, 0.6)); // scroll: blown apart
-      p += away * uScatter * (1.5 + aSeed * 3.0);
-      vScan = 0.0;
+      // Each depth follows a slightly different point in the wake. Both
+      // radial motion and curl tend to zero at the centre, so crossing a
+      // particle never flips its direction or punches a hole in the face.
+      float layer = .18 + .72 * aSeed;
+      vec2 drag = uPtr.xy - uTrail.xy;
+      drag *= inversesqrt(.037 + dot(drag,drag));
+      vec2 dp = p.xy - mix(uTrail.xy, uPtr.xy, layer);
+      float falloff = exp(-dot(dp,dp) / .066) * uPtrK * smoothstep(.95, 1., k);
+      float flow = .24 + .76 * layer;
+      vec2 curlField = vec2(-dp.y, dp.x) * (.37 + .18 * sin(6. * position.z + uTime));
+      p.xy += (dp * .29 + curlField + drag * .088) * flow * falloff;
+      p.z += falloff * (.025 + .085 * layer);
+      vFlow = falloff * flow;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float flight = k * (1.0 - e);
-      gl_PointSize = uSize * (0.5 + 0.9 * aB + 0.5 * vScan + 3.0 * flight) / -mv.z;
-      vA = step(0.0001, k) * (0.12 + 0.88 * aB) * (0.4 + 0.6 * e) * (1.0 - uScatter * 0.6) * (1.0 - low * ph);
+      gl_PointSize = uSize * (0.5 + 0.9 * aB + 3.0 * flight) / max(.1,-mv.z);
+      vA = step(0.0001, k) * (0.12 + 0.88 * aB) * (0.4 + 0.6 * e) * (1.0 - low * ph);
+      vA *= 1. - (.57 + .27*uSide) * smoothstep(.85, 1., k);
       // Before it leaves, one point in four already shines in the sky as a star.
       float star = (1.0 - step(0.0001, k)) * step(aSeed, 0.25) * uBlueprint;
       vA += star * (0.5 + 0.5 * sin(uTime * 1.7 + aSeed * 80.0)) * 2.2;
@@ -800,13 +855,13 @@ const bustMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: /* glsl */ `
-    varying float vA, vScan;
+    varying float vA, vFlow;
     void main() {
       vec2 c = gl_PointCoord - 0.5;
       float r = dot(c, c);
       if (r > 0.25) discard;
-      vec3 col = mix(vec3(0.86, 0.92, 1.0), vec3(0.35, 0.85, 0.95), vScan * 0.6);
-      gl_FragColor = vec4(col * smoothstep(0.25, 0.0, r) * vA * 0.24, 1.0);
+      vec3 col = mix(vec3(0.78, 0.89, 1.0), vec3(0.34, 0.83, 1.15), vFlow);
+      gl_FragColor = vec4(col * (1. - smoothstep(0., .25, r)) * vA * 0.24, 1.0);
     }`,
 })
 const bust = new THREE.Points(new THREE.BufferGeometry(), bustMat)
@@ -858,9 +913,10 @@ const nameMat = new THREE.ShaderMaterial({
         vec3 L = normalize(vec3(-0.45, 0.7, 0.55));
         float spec = pow(max(dot(reflect(-L, nrm), vec3(0.0, 0.0, 1.0)), 0.0), 18.0);
         float grain = 0.9 + 0.1 * h1(floor(vUv.y / uTexel.y * 0.5));
-        vec3 env = mix(vec3(0.11, 0.13, 0.17), vec3(0.62, 0.67, 0.75), smoothstep(0.95, 0.05, vUv.y)); // bright where the letters face the sky (the canvas's v runs downward here)
-        float glint = exp(-pow((vUv.x + vUv.y * 0.3 - (fract(uTime * 0.065) * 2.6 - 0.8)) * 7.0, 2.0));
-        col = env * grain * (1.0 - 0.35 * rim) + vec3(0.85, 0.92, 1.0) * (spec * 1.3 * rim + glint * 0.35);
+        vec3 env = mix(vec3(.41,.44,.47), vec3(.662,.63,.59), smoothstep(.05,.92,vUv.y));
+        float gPos = (vUv.x + vUv.y * 0.3 - (fract(uTime * 0.065) * 2.6 - 0.8)) * 7.0;
+        float glint = exp(-gPos * gPos);
+        col = env * grain * (1.0 - 0.12 * rim) + vec3(0.85, 0.92, 1.0) * (spec * .34 * rim + glint * .1);
         col *= 1.0 + 2.0 * vFlash;
       } else {
         // The body: dark steel, lit along its front edge and falling into shadow toward the back.
@@ -880,7 +936,7 @@ async function setName(portrait) {
     if ('fontStretch' in ctx) ctx.fontStretch = 'expanded'
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${t * px}px`
   }
-  const px = 240, LIGHT = [320, 0.015], HEAVY = [800, -0.012]
+  const px = 240, LIGHT = [330, .035], HEAVY = [580, .012]
   const w = (s, [wt, t]) => (font(wt, px, t), ctx.measureText(s).width)
   font(HEAVY[0], px, HEAVY[1])
   const cap = ctx.measureText('O').actualBoundingBoxAscent
@@ -928,9 +984,10 @@ async function layout() {
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
 
   const nameW = portrait ? 2.6 : 5.0
-  rest.dist = Math.max(portrait ? 12 : 13.5, NAME_Z + nameW / (0.8 * 2 * tan * camera.aspect))
-  rest.pos.set(0, portrait ? 3.0 : 2.6, rest.dist)
-  rest.look.set(0, portrait ? 2.3 : 2.0, 0)
+  // Keep both inner doors in the phone crop and leave room under the name for the index.
+  rest.dist = Math.max(portrait ? 14 : 13.5, 5.9 / (tan * camera.aspect) - 6.5, NAME_Z + nameW / (0.8 * 2 * tan * camera.aspect))
+  rest.pos.set(0, portrait ? 2.7 : 2.35, rest.dist)
+  rest.look.set(0, portrait ? 1.35 : 1.8, 0)
   camera.position.copy(rest.pos)
   camera.lookAt(rest.look)
   camera.updateMatrixWorld()
@@ -951,7 +1008,7 @@ async function layout() {
   const count = letters.length * SLICES
   name = new THREE.InstancedMesh(geo, nameMat, count)
   const aSlice = new Float32Array(count), aLetter = new Float32Array(count), aRect = new Float32Array(count * 4)
-  const depth = 0.32
+  const depth = 0.14
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3()
   letters.forEach((l, li) => {
     const cx = ((l.x0 + l.x1) / 2 - tw / 2) * k, cy = (base - (l.y0 + l.y1) / 2) * k
@@ -985,28 +1042,41 @@ async function layout() {
 }
 
 // ---------------------------------------------------------------------------------------------- loading
-// The counter follows the real loads (the stage and its light maps through the manager, then the photo and the
-// font), eased so it never jumps.
-let loaded = 0, shown = 0
-manager.onProgress = (_, done, total) => (loaded = Math.max(loaded, (done / total) * 0.85))
+// Reserve the last part of the counter for linking and the first complete frame.
+let loaded = 0, shown = 0, lastPct = -1
+manager.onProgress = (_, done, total) => (loaded = Math.max(loaded, (done / total) * 0.82))
 const ready = Promise.all([
   stageReady,
+  makePlants(),
   bustCloud(phone ? 360 : 600).then(g => {
     bust.geometry = g
   }),
   document.fonts.load('800 100px "Archivo Variable"').catch(() => {}),
-]).then(() => (loaded = 1))
+])
+// All texture requests (including plant materials) start synchronously above.
+const uploaded = Promise.all(textures)
 
 // ---------------------------------------------------------------------------------------------- the loop
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const pointer = new THREE.Vector2(), look = new THREE.Vector2()
+const pause = $('landing-motion')
+let paused = reduce, ambient = 0
+pause.addEventListener('click', () => {
+  paused = !paused
+  pause.setAttribute('aria-label', paused ? 'Play motion' : 'Pause motion')
+})
 let moved = -1e9
 addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') return
   moved = performance.now()
   pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1)
+}, { passive: true })
+document.addEventListener('pointerleave', () => {
+  moved = -1e9
+  pointer.set(0, 0)
 })
 
-let p = 0, opened = -1, readyAt = -1, laidOut = false
+let p = 0, opened = -1, readyAt = -1, frame
 // The opening's cues are scheduled on the audio clock as it begins (silent unless the site's sound is on).
 sound.subscribe(on => sfx.set(on)) // the site's switch: the landing's own sounds follow it
 function cueOpening() {
@@ -1023,23 +1093,34 @@ const hold = on => (holding = on)
 enterEl.addEventListener('pointerdown', e => (e.preventDefault(), hold(true)))
 addEventListener('pointerup', () => hold(false))
 addEventListener('pointercancel', () => hold(false))
-addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && readyAt >= 0 && opened < 0) (e.preventDefault(), hold(true)) })
+addEventListener('keydown', e => {
+  if (e.target !== enterEl && e.target !== document.body) return
+  if ((e.key === ' ' || e.key === 'Enter') && readyAt >= 0 && opened < 0) (e.preventDefault(), hold(true))
+})
 addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') hold(false) })
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3()
 const t0 = performance.now()
 function tick(now) {
-  requestAnimationFrame(tick)
-  const t = (now - t0) / 1000
-  shown = instant ? loaded : shown + (loaded - shown) * 0.06
-  const pct = Math.min(100, Math.round(shown * 100))
-  $('pct').textContent = String(pct)
-  loaderEl.style.setProperty('--p', pct)
-  if (!laidOut) return
+  frame = requestAnimationFrame(tick)
+  const t = Math.max(0, now - t0) / 1000
+  if (readyAt < 0) {
+    // Elapsed time keeps the reveal independent of monitor refresh rate.
+    shown = instant || reduce ? loaded : Math.min(loaded, shown + (t - lastT) * 1.8)
+    lastT = t
+    const pct = Math.floor(shown * 100)
+    if (pct !== lastPct) {
+      $('pct').textContent = String(pct)
+      loaderEl.style.setProperty('--p', pct)
+      lastPct = pct
+    }
+  }
+  if (shown < 1) return
   // Loaded: the loader lifts on the blueprint, and the threshold waits for a hold.
-  if (readyAt < 0 && shown > 0.995 && (t > 1.4 || instant)) {
+  if (readyAt < 0) {
     readyAt = t
     loaderEl.classList.add('done')
     enterEl.classList.add('on')
+    dispatchEvent(new Event('novel:landing-ready'))
   }
   if (readyAt >= 0 && opened < 0) {
     const auto = t - readyAt > 7 // nobody need hold: it goes in on its own
@@ -1053,48 +1134,50 @@ function tick(now) {
     }
   }
   U.uBlueprint.value = readyAt < 0 ? 0 : ss(0, 1.6, t - readyAt)
+  const elapsed = THREE.MathUtils.clamp(t - lastT, 0, 0.08)
   lastT = t
   const rect = section.getBoundingClientRect()
   if (rect.bottom <= 0) return
   const T = opened < 0 ? -100 : reduce || instant ? 60 : t - opened
   const goal = Math.min(1, Math.max(0, -rect.top / (rect.height - innerHeight)))
-  p += (goal - p) * (reduce ? 1 : 0.1)
+  p = reduce ? goal : THREE.MathUtils.damp(p, goal, 8, elapsed)
+  if (!paused) ambient += elapsed
 
   // The opening's clock: the wave, the bust forming, the name's landing.
   U.uT.value = T
-  U.uTime.value = t
+  U.uTime.value = ambient
   U.uReveal.value = T < 0 ? 0 : 46 * Math.pow(ss(0.15, 3.8, T), 1.5)
   // Scrolling down runs the gathering backwards: the points go home to the sky as the camera looks up after them.
   FU.uForm.value = T < 0 ? 0 : Math.min(ss(1.4, 5.6, T), 1 - ss(0.42, 0.8, p)) * 1.02
-  U.uShock.value = opened >= 0 && !reduce ? opened + DROP.t0 + DROP.fall : -100 // uShock is page time
+  FU.uSide.value = ss(.28,.46,p)
+  U.uShock.value = opened >= 0 && !paused && !instant ? ambient - T + DROP.t0 + DROP.fall : -100
   // The flames: two unrelated wavers, never in step.
-  U.uFlick.value.set(1 + 0.5 * Math.sin(t * 7.3) * Math.sin(t * 2.9 + 1) + 0.3 * Math.sin(t * 17.1), 1 + 0.5 * Math.sin(t * 6.1 + 2) * Math.sin(t * 3.7) + 0.3 * Math.sin(t * 15.3 + 4))
+  U.uFlick.value.set(1 + 0.5 * Math.sin(ambient * 7.3) * Math.sin(ambient * 2.9 + 1) + 0.3 * Math.sin(ambient * 17.1), 1 + 0.5 * Math.sin(ambient * 6.1 + 2) * Math.sin(ambient * 3.7) + 0.3 * Math.sin(ambient * 15.3 + 4))
 
   // The camera: at rest it leans toward the pointer; scrolling swings it round the bust (so it shows its depth),
   // rises to eye level, then flies into the head as it breaks up.
-  if (!reduce) look.lerp(pointer, 0.04)
+  if (!paused) look.lerp(pointer, 1 - Math.exp(-3.1 * elapsed))
   const swing = ss(0.02, 0.3, p), u = ss(0.02, 0.9, p)
   journey.pos.getPoint(u, camPos)
   journey.look.getPoint(u, camLook)
-  camPos.x += look.x * 0.8 * (1 - swing)
-  camPos.y += look.y * 0.35 * (1 - swing)
+  camPos.x += look.x * 0.48 * (1 - swing)
+  camPos.y += look.y * 0.21 * (1 - swing)
   camera.position.copy(camPos)
   camera.lookAt(camLook)
-  halo.rotation.y = Math.sin(t * 0.12) * 0.05 // the rings drift, barely
-  grade.uniforms.uTime.value = t
+  camera.updateMatrixWorld()
+  const portalsUp = (reduce || instant ? 1 : ss(0, 1.1, t - readyAt)) * (1 - ss(0.22, 0.50, p))
+  portals.update(ambient, portalsUp, elapsed, paused)
+  grade.uniforms.uTime.value = ambient
   glows.forEach(g => g.quaternion.copy(camera.quaternion)) // the glows face the camera
   // Where the pointer falls on the bust's plane, in the bust's space; eased, with its velocity, so the stirring is smooth.
   ray.setFromCamera(pointer, camera)
   if (ray.ray.intersectPlane(bustPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(planeN).negate(), HEAD), hit)) {
     hit.sub(HEAD).divideScalar(HEAD_H)
-    const prev = FU.uPtr.value.clone()
-    FU.uPtr.value.lerp(hit, 0.18)
-    FU.uPtrVel.value.lerp(prev.subVectors(FU.uPtr.value, prev).multiplyScalar(6), 0.12)
+    FU.uPtr.value.lerp(hit, 1 - Math.exp(-17 * elapsed))
+    FU.uTrail.value.lerp(FU.uPtr.value, 1 - Math.exp(-8 * elapsed))
   }
-  const live = performance.now() - moved < 1800 && !reduce
-  FU.uPtrK.value += ((live ? 1 : 0) - FU.uPtrK.value) * 0.05
-
-  FU.uScatter.value = 0
+  const live = !paused && p < .2 && now - moved < 450
+  FU.uPtrK.value = THREE.MathUtils.damp(FU.uPtrK.value, live ? 1 : 0, live ? 10 : 4, elapsed)
 
   // The HTML comes in after the name has landed; scrolling takes it away.
   const away = 1 - ss(0, 0.05, p)
@@ -1103,10 +1186,35 @@ function tick(now) {
 
   composer.render()
 }
-requestAnimationFrame(tick)
+frame = requestAnimationFrame(tick)
 
-// Settles once the world is in and laid out; Landing.jsx falls back to the plain title if it fails.
-export const done = ready.then(layout).then(() => {
-  laidOut = true
+// Link the actual scene programs while textures are uploading. The first pass
+// renders to the linear composer buffer, so compile against that same target.
+async function prepareScene() {
+  await ready.finally(() => draco.dispose())
+  await layout()
+  renderer.setRenderTarget(composer.readBuffer)
+  const linked = compilePrograms(renderer, scene, camera)
+  const effects = compilePasses(renderer, camera, [
+    bloom.materialHighPassFilter, ...bloom.separableBlurMaterials,
+    bloom.compositeMaterial, bloom.blendMaterial,
+  ])
+  renderer.setRenderTarget(null)
+  await Promise.all([linked, effects, compilePasses(renderer, camera, [grade.material])])
+  loaded = 0.9
+}
+
+// Keep the first draw inside the startup promise. If it fails the plain title
+// can still replace the loader. A slow download may span a device rotation.
+export const done = Promise.all([prepareScene(), uploaded]).then(async () => {
+  loaded = 0.96
+  await nextFrame()
+  const size = renderer.getSize(new THREE.Vector2())
+  if (size.x !== innerWidth || size.y !== innerHeight) await layout()
+  composer.render()
+  loaded = 1
   addEventListener('resize', layout)
+}).catch(error => {
+  cancelAnimationFrame(frame)
+  throw error
 })
