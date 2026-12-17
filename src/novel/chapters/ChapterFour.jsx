@@ -65,11 +65,11 @@ export default function ChapterFour() {
               </p>
             ) : (
               // A game's objective box: top-left, quiet, legible over neon or daylight.
-              <div key={k} ref={bind(k)} className={`${b.skip ? 'pointer-events-auto' : 'pointer-events-none'} col-start-1 row-start-1 max-w-[24rem] self-start rounded-sm bg-[rgb(12_8_24/0.85)] p-5 text-white opacity-0`}>
-                <p className="kicker text-[#9ff0ff]">{b.label}</p>
-                <p className="mt-2 font-display text-[1.9rem] leading-[1.05]">{b.text}</p>
-                {b.note && <p className="mt-3 text-[1.02rem] leading-relaxed text-white/80">{b.note}</p>}
-                {b.skip && <a href="#epilogue" className="kicker mt-3 inline-flex min-h-11 items-center text-white/85 underline-offset-4 hover:underline">Skip to contact ↓</a>}
+              <div key={k} ref={bind(k)} className={`${b.skip ? 'pointer-events-auto' : 'pointer-events-none'} col-start-1 row-start-1 max-w-[22rem] place-self-start rounded-lg bg-[#070912db] px-4 pt-4 ${b.skip ? 'pb-1' : 'pb-4'} text-white opacity-0`}>
+                <p className="font-mono text-xs tracking-widest text-[#a0deec] uppercase">{b.label}</p>
+                <p className="mt-1 font-sans text-[clamp(1.3rem,2vw,1.7rem)] leading-tight tracking-[-.035em]">{b.text}</p>
+                {b.note && <p className="mt-2 leading-relaxed text-white/80">{b.note}</p>}
+                {b.skip && <a href="#epilogue" className="inline-flex min-h-11 items-center font-sans text-sm text-white/80 underline-offset-4 hover:underline">Skip to contact ↓</a>}
               </div>
             ),
           )}

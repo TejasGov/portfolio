@@ -1,10 +1,10 @@
 /*
  * The Work film as a case study (journey.js): a panel on the left (timeline + role), the scene in a frame on
  * the right. Scoped under .wf; fonts fall back to IBM Plex in the lab. --wf-top / --wf-bottom keep the frame
- * clear of the book's top bar and page number.
+ * clear of the book's navigation.
  */
 .wf { --wf-top: 24px; --wf-bottom: 24px; position: relative; height: 1000svh; }
-.wf-book { --wf-top: clamp(64px, 8svh, 80px); --wf-bottom: clamp(56px, 7svh, 72px); }
+.wf-book { --wf-top: clamp(72px, 9svh, 88px); --wf-bottom: clamp(20px, 4svh, 48px); }
 .wf-mark { position: absolute; left: 0; width: 1px; height: 1px; }
 /* The film's own colours live on its pin, not on .wf: the book's seam title sits in .wf too, in the page's ink on paper. */
 .wf-pin { --ink: #eef1f6; --dim: #9aa2af; --faint: #8a92a0; --rule: rgb(255 255 255 / 0.1); --red: #d8432f; --dot: rgb(238 241 246 / 0.3);
@@ -51,7 +51,7 @@
 .wf-tl a[aria-current] { color: var(--ink); }
 .wf-tl a[aria-current]::before { background: var(--red); box-shadow: 0 0 0 4px rgb(216 67 47 / 0.18); }
 
-.wf-body { position: relative; }
+.wf-body { position: relative; min-height: 0; }
 .wf-roleblock { position: absolute; inset: 0 0 0 18px; display: flex; flex-direction: column; justify-content: center; gap: 18px; visibility: hidden; will-change: transform, opacity; }
 .wf-roleblock > * { margin: 0; }
 .wf-kick { color: var(--dim); font-size: 11.5px; letter-spacing: 0.14em; }
@@ -66,6 +66,36 @@
 .wf-bul li { padding: 11px 0; background: linear-gradient(90deg, var(--dot) 2px, transparent 2px) 0 0 / 6px 2px repeat-x; font-family: var(--font-sans, "IBM Plex Sans", sans-serif); font-size: 15px; line-height: 1.5; color: #d6dbe3; }
 .wf-bul strong { color: var(--ink); font-weight: 600; }
 
+.wf-book .wf-roleblock {
+  justify-content: safe center;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dot) transparent;
+  gap: clamp(.5rem, 1.65svh, 1.1rem);
+}
+.wf-book .wf-meta, .wf-book .wf-kick { letter-spacing: .065em; text-wrap: pretty; }
+.wf-book .wf-role { letter-spacing: -.043em; line-height: 1.07; text-wrap: balance; }
+.wf-book .wf-bul li { background: none; border-top: 1px solid var(--rule); text-wrap: pretty; }
+@media (min-width: 761px) {
+  .wf-book .wf-role { font-size: clamp(1.85rem, min(3.15vw, 5.4svh), 3.35rem); }
+  .wf-book .wf-panel { grid-template-columns: clamp(105px, 8.6vw, 132px) 1fr; padding-left: 3vw; }
+}
+@media (max-width: 1240px), (max-height: 810px) {
+  /* Daiwa's two callouts repeat the first two results, which stay visible. */
+  .wf-book .wf-roleblock:has(.wf-bul li:nth-child(3)) .wf-figs { display: none; }
+  .wf-book .wf-bul li { padding: 7px 0; line-height: 1.42; }
+  .wf-book .wf-figs b { font-size: 24px; }
+}
+/* A horizontal rail leaves the full panel width for the role on a tablet. */
+@media (max-width: 1100px) {
+  .wf-book .wf-panel { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 10px; }
+  .wf-book .wf-tl { align-self: start; flex-direction: row; gap: clamp(16px, 4vw, 32px); }
+  .wf-book .wf-tl::before, .wf-book .wf-tl a::before, .wf-book .wf-tl a span + span { display: none; }
+  .wf-book .wf-tl a { padding: 6px 0; border-bottom: 1px solid transparent; }
+  .wf-book .wf-tl a::after { content: ""; position: absolute; inset: -6px -5px -8px; z-index: 1; }
+  .wf-book .wf-tl a[aria-current] { border-color: var(--red); }
+  .wf-book .wf-roleblock { inset: 0; }
+}
 /* Phone: the frame on top, the role under it, the years as one row. */
 @media (max-width: 760px) {
   .wf-frame { left: 12px; right: 12px; bottom: auto; height: 34svh; } /* 34, not 44: a role's two bullets must fit under it on a short phone */
@@ -89,6 +119,15 @@
   /* A role with more than two bullets (Daiwa's four): its two figures repeat the first two, so on a phone they give the bullets their room. */
   .wf-roleblock:has(.wf-bul li:nth-child(3)) .wf-figs { display: none; }
 }
-@media (max-width: 760px) and (max-height: 799px) {
-  .wf-bul li:nth-child(n + 4) { display: none; } /* a short phone has room for three */
+@media (max-width: 760px) {
+  .wf-book { --wf-top: 64px; --wf-bottom: 12px; --scene-height: clamp(26svh, 75svh - 21rem, 34svh); }
+  .wf-book .wf-frame { height: var(--scene-height); }
+  .wf-book .wf-panel { top: calc(var(--wf-top) + var(--scene-height) + 10px); }
+  .wf-book .wf-roleblock { justify-content: flex-start; gap: 8px; }
+}
+@media (max-height: 700px) {
+  .wf-book .wf-roleblock { gap: 6px; }
+  .wf-book .wf-kick, .wf-book .wf-meta { font-size: 11px; }
+  .wf-book .wf-bul li { padding: 5px 0; }
+  .wf-book .wf-role { font-size: 1.6rem; }
 }

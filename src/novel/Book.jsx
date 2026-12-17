@@ -6,6 +6,7 @@ import { reducedMotion } from './lib/scroll'
 import { UNIT } from './cinema/movies'
 import { ALSO_BUILT, CONTACT, JOURNEY, LAB, MORE_PROJECTS, PROJECTS, RESUME } from './content'
 import { landAt, landRole } from './film/journey'
+import './book.css'
 
 /*
  * Shared destinations for the Contents and the stone portals. Every section in the site's order, with
@@ -73,8 +74,18 @@ const jumpKey = ({ chapter, i, k, id }) => id ?? `${chapter}${i ?? k ?? ''}`
 export function goToId(id, behavior = glide()) {
   closeContents()
   const el = document.getElementById(id)
-  el?.scrollIntoView({ behavior })
-  land(el)
+  if (!el) return
+  const experiment = el.matches('#lab li') ? el.querySelector('details') : null
+  if (experiment) experiment.open = true
+  // Jump past the pinned entrance so every poster is already a usable link.
+  const posters = id === 'also' && el.querySelector('.lobby-m1')
+  if (posters && getComputedStyle(posters.firstElementChild).position === 'sticky') {
+    const top = posters.getBoundingClientRect().top + scrollY
+    scrollTo({ top: top + (posters.offsetHeight - innerHeight) * .85, behavior })
+  } else {
+    el.scrollIntoView({ behavior })
+  }
+  land(experiment?.querySelector('summary') ?? el)
 }
 // The exact scroll where an item's card is opaque, from each chapter's progress range (lib/chapters useProgress).
 export function goTo(to, behavior = glide()) {
@@ -129,11 +140,7 @@ export const SoundIcon = ({ on }) => (
   </svg>
 )
 
-/**
- * The book's chrome: a running head (name · current chapter · contents) and a page counter.
- * Every item sits on a small pill, like the corner readouts: blend modes went grey or vanished over the
- * bright worlds. Dark over the 3D, cream over paper, so it never fights the page; the swap crossfades.
- */
+// The running head adapts to paper, the film and the bright outdoor scenes.
 
 export default function Book() {
   const [label, setLabel] = useState('Intro')
@@ -146,42 +153,25 @@ export default function Book() {
   const [landing, setLanding] = useState(true)
   const OFF = landing ? 'invisible opacity-0' : ''
   useEffect(() => sound.subscribe(setAudible), [])
-  const page = useRef(null)
   const dialog = useRef(null)
   const [busy, setBusy] = useState(null) // the Contents entry whose 3D world is being prepared
   const run = useRef(0)
-  // Paper: a paper chapter covers the screen (store.night), or Chapter Three's paper-coloured world is up.
-  // Not the landing ('Intro' with the stage stopped): it has gone to black by the time the chrome shows.
-  const sheet = (!night && label !== 'Intro') || ['Projects', 'More projects', 'Lab', 'Tools', 'My setup'].includes(label) // a paper page in the DOM (ChapterTwo.jsx's lobby is a paper sheet over a live stage)
+  const [expanded, setExpanded] = useState(null)
+  const sheet = (!night && label !== 'Intro') || ['About', 'Projects', 'More projects', 'Lab', 'Tools', 'My setup'].includes(label)
   const paper = sheet || (label === 'Work' && !filmUp)
-  // index.css "Chrome": a tone (dark over the 3D, paper on paper; both opaque), a flat readout for what only tells, gloss for what can be pressed.
-  const PILL = `readout px-2 whitespace-nowrap md:px-3 ${paper ? 'tone-paper' : 'tone-night'}` // px-2 on phones: the four pills fit 390 px on one line
-  const TAP = `gloss inline-flex items-center min-h-11 px-2 whitespace-nowrap md:px-3 ${paper ? 'tone-paper' : 'tone-night'}` // 44 px tap target
+  const surface = !paper ? (bright ? 'bright' : 'night') : label === 'About' || label === 'Work' ? 'paper' : 'gallery'
 
   useEffect(() => {
     const fn = (key, value) =>
-      key === 'chapterLabel' ? setLabel(value)
+      key === 'landing' ? setLanding(value < .97)
+      : key === 'chapterLabel' ? setLabel(value)
       : key === 'night' ? setNight(value)
       : key === 'bright' ? setBright(!!value)
       : key === 'three' ? setFilmUp(value > 0.095) // 'top bottom' → 'bottom bottom' over 1000svh: its top is at the pills
       : undefined
     store.listeners.add(fn)
-    let raf, land = true
-    const tick = () => {
-      if (land !== (store.landing ?? 0) < 0.97) setLanding((land = !land)) // once the landing has faded out (landing.css .ld-veil)
-      const max = document.documentElement.scrollHeight - innerHeight
-      const n = 1 + Math.round((scrollY / Math.max(1, max)) * 95)
-      if (page.current && page.current.dataset.n !== String(n)) {
-        page.current.dataset.n = n
-        page.current.textContent = `p. ${String(n).padStart(2, '0')} / 96`
-      }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    // The folio steps aside for the colophon, so it never sits on its text.
-    const io = new IntersectionObserver(([e]) => page.current?.classList.toggle('invisible', e.isIntersecting))
+    setLanding((store.landing ?? 0) < .97)
     const colophon = document.querySelector('footer[aria-label="Colophon"]')
-    if (colophon) io.observe(colophon)
     // Once the colophon is under the header (the top eighth of the screen), the header's band goes solid.
     const ioTop = new IntersectionObserver(([e]) => setCredits(e.isIntersecting), { rootMargin: '0px 0px -88% 0px' })
     if (colophon) ioTop.observe(colophon)
@@ -195,15 +185,18 @@ export default function Book() {
     }
     addEventListener('keydown', onKey)
     // A world still being prepared for a jump gives way when the Contents closes.
-    const d = dialog.current, onClose = () => (run.current++, setBusy(null))
+    const d = dialog.current, onClose = () => {
+      run.current++
+      setBusy(null)
+      setExpanded(null)
+      d.scrollTop = 0
+    }
     d.addEventListener('close', onClose)
     return () => {
       removeEventListener('keydown', onKey)
       d.removeEventListener('close', onClose)
-      io.disconnect()
       ioTop.disconnect()
       store.listeners.delete(fn)
-      cancelAnimationFrame(raf)
     }
   }, [])
 
@@ -222,108 +215,68 @@ export default function Book() {
 
   return (
     <>
-      {/* Over the night worlds, the screen's lit top rail fades out under the header band. Not over a bright frame: there it reads as a smear. */}
-      <div aria-hidden="true" className={`pointer-events-none fixed inset-x-0 top-0 z-[49] h-[104px] bg-gradient-to-b from-[rgb(3_5_11/0.9)] via-[rgb(3_5_11/0.55)] to-transparent transition-opacity duration-200 md:h-[120px] ${paper || landing || bright ? 'opacity-0' : 'opacity-100'}`} />
-      {/* On a paper page, its text fades into paper before it reaches the pills, so nothing reads half-hidden between them. */}
-      <div aria-hidden="true" className={`pointer-events-none fixed inset-x-0 top-0 z-[49] h-[88px] bg-gradient-to-b from-paper from-65% to-transparent transition-opacity duration-200 min-[380px]:h-[104px] md:h-[120px] ${paper && label !== 'Projects' && !landing ? 'opacity-100' : 'opacity-0'}`} />
-      {/* Over the colophon, the same in night: its lines fade out before the buttons instead of showing between them. */}
-      <div aria-hidden="true" className={`pointer-events-none fixed inset-x-0 top-0 z-[49] h-[88px] bg-gradient-to-b from-night from-65% to-transparent transition-opacity duration-200 min-[380px]:h-[104px] md:h-[120px] ${credits && !paper ? 'opacity-100' : 'opacity-0'}`} />
-      <header data-gallery={label === 'Projects' || undefined} className={`pointer-events-none fixed inset-x-0 top-0 z-50 flex items-start justify-between p-3 transition-[opacity,visibility] duration-300 min-[380px]:p-5 md:p-7 ${OFF}`}>
-        <a href="#landing" className={`kicker pointer-events-auto ${TAP}`}>Tejas Govind</a>
-        <p className={`kicker hidden min-h-11 items-center md:inline-flex ${PILL}`}>{label}</p>
-        {/* Under 380px the four 12px pills need the tighter gutter and gap to fit. */}
-        <div className="flex items-start gap-1 min-[380px]:gap-2 md:gap-3">
-          <button type="button" aria-pressed={audible} aria-label="Sound" onClick={() => sound.toggle()} className={`kicker pointer-events-auto min-w-11 justify-center gap-2 ${TAP}`}>
+      <header className={`running-head ${OFF}`} data-surface={surface} data-gallery={label === 'Projects' || undefined} data-credits={credits || undefined}>
+        <a href="#landing" className="book-name">Tejas Govind</a>
+        <p className="readout">{label}</p>
+        <div className="book-actions">
+          <button type="button" aria-pressed={audible} aria-label="Sound" title={audible ? 'Mute sound' : 'Enable sound'} onClick={() => sound.toggle()}>
             <SoundIcon on={audible} />
-            {/* On a phone the icon alone says it. */}
-            <span className="hidden md:inline" aria-hidden="true">Sound {audible ? 'on' : 'off'}</span>
           </button>
-          {/* Desktop only: a phone's header has room for four pills, and its Contents carries the résumé. */}
-          <a href={RESUME} target="_blank" rel="noreferrer" className={`kicker pointer-events-auto max-lg:hidden ${TAP}`}>
-            Résumé
-          </a>
-          <a href={`mailto:${CONTACT.email}`} className={`kicker pointer-events-auto ${TAP}`}>
-            Email
-          </a>
-          <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" onClick={openContents} className={`kicker pointer-events-auto gap-2 ${TAP}`}>
-            Contents
-            {/* The shortcut, where there is a keyboard and room for it. */}
-            <kbd className="keycap hidden lg:inline" aria-hidden="true">{SHORTCUT}</kbd>
+          <a href={RESUME} target="_blank" rel="noreferrer">Résumé ↗</a>
+          <a href={`mailto:${CONTACT.email}`}>Email</a>
+          <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" onClick={openContents}>
+            Contents <kbd aria-hidden="true">{SHORTCUT}</kbd>
           </button>
         </div>
       </header>
-      <p ref={page} data-folio className={`kicker pointer-events-none fixed right-5 bottom-5 z-50 py-1 tabular-nums md:right-7 md:bottom-7 ${PILL} ${landing ? 'opacity-0' : ''}`} aria-hidden="true">
-        p. 01 / 96
-      </p>
-
-      <dialog
-        ref={dialog}
-        id="contents"
-        aria-labelledby="contents-title"
-        data-lenis-prevent
-        onKeyDown={ownKeys}
-        onClick={e => e.target === dialog.current && dialog.current.close()}
-        className="paper tone-paper m-auto max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-[var(--r-panel)] p-0 shadow-[0_0_0_1px_rgb(23_20_15/0.2),0_30px_80px_rgb(0_0_0/0.45)] backdrop:bg-black/55"
-      >
-        <div className="p-6 md:p-10">
-          <div className="flex items-center justify-between">
-            <h2 id="contents-title" className="font-display text-3xl tracking-[-0.01em]">Contents</h2>
-            <button type="button" autoFocus onClick={() => dialog.current?.close()} className="kicker gloss inline-flex min-h-11 items-center gap-2 px-3">
-              Close <kbd className="keycap hidden lg:inline" aria-hidden="true">Esc</kbd>
-            </button>
+      <dialog ref={dialog} id="contents" aria-labelledby="contents-title" data-lenis-prevent
+        onKeyDown={ownKeys} onClick={e => e.target === dialog.current && dialog.current.close()}>
+        <div className="contents-page">
+          <div className="contents-top">
+            <h2 id="contents-title">Contents</h2>
+            <button type="button" autoFocus onClick={() => dialog.current.close()}>Close <kbd aria-hidden="true">Esc</kbd></button>
           </div>
-          <div className="dither-strip mt-4" aria-hidden="true" />
-          <ol className="mt-4">
-            {CONTENTS.map((c, n) => (
-              <li key={c.title} className="dots-top py-1">
-                {/* Under 480px the subtitle stacks under the title instead of squeezing the leader to a stub. */}
-                <button type="button" aria-busy={busy === c.title} onClick={() => pick(c, c.title)} className="dither-hover group flex min-h-11 w-full flex-wrap items-baseline gap-x-4 py-2 text-left min-[480px]:flex-nowrap">
-                  <span className="kicker w-8 opacity-70">{String(n + 1).padStart(2, '0')}</span>
-                  <span className="font-display text-xl whitespace-nowrap group-hover:text-stamp">{c.title}</span>
-                  <span className="mx-2 hidden flex-1 border-b border-dotted border-ink/30 min-[480px]:block" aria-hidden="true" />
-                  <span className="block basis-full pl-12 font-serif text-sm opacity-75 min-[480px]:basis-auto min-[480px]:pl-0">{busy === c.title ? 'Loading…' : c.sub}</span>
-                </button>
-                {busy === c.title && <span className="dither-load" aria-hidden="true" />}
-                {c.items && (
-                  <ul className={`mb-2 ml-12 font-serif text-[15px] leading-snug ${c.stack ? '' : 'flex flex-wrap gap-x-4'}`}>
-                    {c.items.map(t => (
-                      <li key={t.label}>
-                        <button type="button" aria-busy={busy === t.label} onClick={() => pick(t, t.label, c.title)} className="inline-flex min-h-11 items-center text-left underline decoration-ink/30 underline-offset-4 hover:decoration-ink">
-                          {t.label}{busy === t.label && ' · loading…'}
-                        </button>
-                      </li>
-                    ))}
-                    {c.links?.map(p => (
-                      <li key={p.title}>
-                        <a href={p.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline decoration-ink/30 underline-offset-4 hover:decoration-ink">
-                          {p.title} ↗
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
+          <ol>
+            {CONTENTS.map((c, n) => {
+              const open = expanded === c.title
+              return (
+                <li key={c.title}>
+                  <button type="button" aria-current={c.title === label ? 'location' : undefined}
+                    aria-busy={busy === c.title} onClick={() => pick(c, c.title)}>
+                    <span className="contents-number">{String(n + 1).padStart(2, '0')}</span>
+                    <span>{c.title}</span>
+                    <span className="contents-note">{busy === c.title ? 'Loading…' : c.sub}</span>
+                  </button>
+                  {c.items && <>
+                    <button type="button" aria-label={`${c.title} links`} aria-expanded={open}
+                      aria-controls={'links-' + n} onClick={() => setExpanded(open ? null : c.title)}>
+                      <span aria-hidden="true">{open ? '−' : '+'}</span>
+                    </button>
+                    <ul id={'links-' + n} hidden={!open} className={c.stack ? 'roles' : ''}>
+                      {c.items.map(t => (
+                        <li key={t.label}>
+                          <button type="button" aria-busy={busy === t.label} onClick={() => pick(t, t.label, c.title)}>
+                            {t.label}{busy === t.label && ' · loading…'}
+                          </button>
+                        </li>
+                      ))}
+                      {c.links?.map(p => (
+                        <li key={p.title}>
+                          <a href={p.href} target="_blank" rel="noreferrer">{p.title} ↗</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </>}
+                </li>
+              )
+            })}
           </ol>
           <p className="sr-only" aria-live="polite">{busy ? `Loading ${busy}…` : ''}</p>
-          <div className="dots-top pt-5">
-            <p className="kicker opacity-70">Write to me</p>
-            <a href={`mailto:${CONTACT.email}`} className="gloss mt-3 flex min-h-11 w-full items-center justify-center px-4 py-2 font-display text-[clamp(14px,4.6vw,18px)] whitespace-nowrap min-[480px]:text-2xl">
-              {CONTACT.email}
-            </a>
-            <ul className="kicker mt-2 flex flex-wrap gap-x-4">
-              {CONTACT.links.map(l => (
-                <li key={l.label}>
-                  <a href={l.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">
-                    {l.label} ↗
-                  </a>
-                </li>
-              ))}
-            </ul>
+          <div className="contents-links">
+            <a href={`mailto:${CONTACT.email}`}>{CONTACT.email} ↗</a>
+            {CONTACT.links.map(l => <a key={l.label} href={l.href} target="_blank" rel="noreferrer">{l.label} ↗</a>)}
+            <a href="/os/">2023 edition →</a>
           </div>
-          <p className="dots-top mt-3 pt-5 font-serif opacity-80">
-            Also available: <a href="/os/" className="underline underline-offset-4 hover:opacity-70">the 2023 edition, as a desktop OS →</a>
-          </p>
         </div>
       </dialog>
     </>

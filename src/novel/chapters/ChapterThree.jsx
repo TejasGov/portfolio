@@ -174,7 +174,7 @@ export default function ChapterThree() {
         </div>
       )}
       {PLACES.map((P, k) => <Jump key={P.id} to={{ chapter: 'three', k: FIRST_STOP[k] }}>{P.year} · {P.name}</Jump>)}
-      <div className="wf-pin grain-night" />
+      <div className="wf-pin" />
     </section>
   )
 }

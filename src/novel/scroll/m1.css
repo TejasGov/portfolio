@@ -13,14 +13,6 @@
 /* Paper chapters keep their accents within the element being introduced.
    The unanimated version of each is the fully legible, settled page. */
 @media (prefers-reduced-motion: no-preference) {
-  #tools button {
-    background: linear-gradient(currentColor, currentColor) left calc(50% + 0.7em) / 0 1px no-repeat;
-    transition: background-size 180ms ease-out;
-  }
-  #tools button:is(:hover, :focus-visible) {
-    text-decoration: none;
-    background-size: 100% 1px;
-  }
 
   /* Don't move the desk or its controls during the iframe's first paint. */
   #setup .tray-paper::after {
@@ -59,26 +51,6 @@
       to { opacity: 1; }
     }
 
-    #lab { view-timeline: --lab block; }
-    .lab-row:first-child { position: relative; }
-    .lab-row:first-child::before {
-      content: '';
-      position: absolute;
-      inset: -16px 0 auto;
-      height: 18px;
-      pointer-events: none;
-      background: linear-gradient(90deg, #5789ab, #6d67c9 38%, #7ec6ce 82%, transparent);
-      mask: radial-gradient(circle at 1px 1px, black 1.25px, transparent 1.5px) 0 0 / 6px 6px;
-      transform-origin: bottom left;
-      animation: lab-dots linear both;
-      animation-timeline: --lab;
-      animation-range: entry 16% entry 56%;
-    }
-    @keyframes lab-dots {
-      from { opacity: 0; transform: scale(0.35, 1); }
-      44% { opacity: 1; transform: scale(0.76, 1); }
-      to { opacity: 0; transform: scale(1, 0.12); }
-    }
   }
 }
 

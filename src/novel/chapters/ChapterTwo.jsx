@@ -7,6 +7,7 @@ import Setup from '../tech/Setup'
 import Tools from './Tools'
 import ProjectGallery from './ProjectGallery'
 import '../scroll/m1.css'
+import './collection.css'
 
 const ext = { target: '_blank', rel: 'noreferrer' }
 
@@ -208,15 +209,13 @@ function Lobby() {
 
   return (
     <section ref={ref} id="also" aria-labelledby="also-title" className="relative z-[2]">
-      <div className="paper lobby-ground px-4 md:px-[6vw]">
+      <div className="lobby-ground px-4 md:px-[6vw]">
         <div className="mx-auto max-w-[80rem]">
           {/* M1 (useM1, scroll/m1.css): at 1100 px and up this block pins and the posters arrive as small frames. Below that the wrappers are plain boxes. */}
           <div ref={m1} className="lobby-m1">
             <div className="lobby-m1-stick">
               <div className="lobby-m1-head">
-                <p className="poster text-stamp" style={{ '--s': 2.2 }}>Chapter Two · More projects</p>
-                <h2 id="also-title" className="display-title mt-4 block text-[clamp(2.3rem,5.4vw,5.2rem)] leading-[0.92] text-ink"><span>More</span> <span className="title-heavy">projects</span></h2>
-                <p className="mt-5 max-w-[38ch] font-serif text-lg text-ink/80">Four more things I built.</p>
+                <h2 id="also-title">More projects</h2>
               </div>
               <div className="lobby-chips" aria-hidden="true">{MORE_PROJECTS.map(p => <i key={p.id} />)}</div>
 
@@ -230,7 +229,6 @@ function Lobby() {
                           <p className="kicker one-sheet-top">{p.shortCategory}</p>
                           <svg className="one-sheet-art" viewBox="0 0 200 120" aria-hidden="true">{ART[p.id]}</svg>
                           <h3 id={`also-${p.id}-t`} className="one-sheet-title">{p.title}</h3>
-                          {p.tag && <p className="one-sheet-tag">{p.tag}</p>}
                           <p className="one-sheet-line">{p.line}</p>
                           <p className="one-sheet-bill">{dots(p.bill)}</p>
                           <span className="one-sheet-sweep" aria-hidden="true" />
@@ -248,26 +246,27 @@ function Lobby() {
           </div>
 
           <div id="lab" data-enter className="lab mt-24 scroll-mt-[7.5rem] md:mt-32">
-            <p className="kicker text-stamp">Machine learning · private repos</p>
-            <h2 className="display-title mt-3 block text-[clamp(1.9rem,3.6vw,3.2rem)] leading-[0.95] text-ink"><span>In the</span> <span className="title-heavy">lab</span></h2>
-            <ol className="tone-paper mt-8">
+            <div className="collection-head">
+              <h2>In the lab</h2>
+              <p>Machine learning experiments · Private repositories</p>
+            </div>
+            <ol>
               {LAB.map((p, i) => (
-                <li key={p.id} id={`lab-${p.id}`} className="lab-row dots-top py-5 md:py-6">
-                  <span className="kicker text-ink/70">L-{String(i + 1).padStart(2, '0')}</span>
-                  <div>
-                    <h3 className="font-display text-[1.35rem] leading-tight text-ink md:text-[1.6rem]">{p.title}</h3>
-                    <p className="mt-1.5 max-w-[60ch] font-serif text-[1.02rem] leading-snug text-ink/85">{p.does}</p>
-                    <p className="mt-2 font-mono text-[12.5px] leading-[1.7] tracking-[0.04em] text-ink/70">{p.how.join(' · ')}</p>
-                    {p.result && (
-                      <p className="mt-2 max-w-[70ch] font-serif text-[0.95rem] leading-snug text-ink/75">
-                        <span className="kicker mr-2 text-[10.5px]! text-ink/70">From the README</span>“{p.result}”
-                      </p>
-                    )}
-                  </div>
-                  <p className="lab-meta kicker text-[11px]! leading-[1.8] text-ink/70">
-                    <span className="block">Private repo</span>
-                    <span className="block normal-case tracking-[0.06em]">{dots(p.stack)}</span>
-                  </p>
+                <li key={p.id} id={`lab-${p.id}`}>
+                  <details onToggle={() => ScrollTrigger.refresh()}>
+                    <summary>
+                      <span className="collection-number">{String(i + 1).padStart(2, '0')}</span>
+                      <span className="lab-name">{p.title}</span>
+                      <span className="lab-desc">{p.does}</span>
+                    </summary>
+                    <div className="lab-notes">
+                      <p>{dots(p.stack)}</p>
+                      <div>
+                        <p>{p.how.join(' · ')}</p>
+                        {p.result && <blockquote>“{p.result}”</blockquote>}
+                      </div>
+                    </div>
+                  </details>
                 </li>
               ))}
             </ol>
@@ -284,4 +283,4 @@ function Lobby() {
 const LOBBY_HEAD = 'More projects' // Book.jsx reads these names ('Lab' and 'My setup' too) for its paper pills
 // A dotted list that only wraps between items.
 const dots = s => s.split(' · ').map((t, k) => <Fragment key={t}>{k > 0 && ' · '}<span className="whitespace-nowrap">{t}</span></Fragment>)
-const LOBBY_BTN = 'gloss tone-paper inline-flex min-h-11 flex-1 items-center justify-center px-3 font-mono text-[12.5px] tracking-[0.14em] uppercase'
+const LOBBY_BTN = 'inline-flex min-h-11 items-center'

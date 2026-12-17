@@ -1,86 +1,145 @@
-import { sunset } from './sunset.js'
+const clamp = t => Math.max(0, Math.min(1, t))
+const smooth = t => t * t * (3 - 2 * t)
 
-const clamp = (t) => Math.max(0, Math.min(1, t))
+function sequence(seed) {
+  return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+}
 
-// Give short runs of adjacent rows their own departure and arrival times.
-// A seeded sequence keeps the same pattern when reversing or resizing.
+// One timing per row. Neighbours share a little of the wave, but each has
+// its own start and finish. Reversing the same clock retraces the exact cells.
 export function rowBands(rows, project) {
-  let seed = (project + 1) * 7919
-  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
-  const bands = []
-  for (let y = 0; y < rows;) {
-    const height = Math.min(rows - y, 1 + Math.floor(random() * 3))
-    const lag = random() * 0.7 + 0.15 * (1 + Math.cos(0.45 * y + project))
-    const start = 0.34 * lag
-    const end = 0.67 + 0.22 * lag + 0.11 * random()
-    bands.push({ y, height, start, end })
-    y += height
-  }
-  const first = Math.min(...bands.map((b) => b.start))
-  const last = Math.max(...bands.map((b) => b.end))
-  return bands.map((b) => ({
-    ...b,
-    start: (b.start - first) / (last - first),
-    end: (b.end - first) / (last - first),
+  const random = sequence((project + 1) * 7919)
+  const bands = Array.from({ length: rows }, (_, y) => {
+    const lag = 0.65 * random() + 0.175 * (1 + Math.cos(0.64 * y + project))
+    return { y, start: 0.22 * lag, end: 0.78 + 0.15 * lag + 0.07 * random() }
+  })
+  const first = Math.min(...bands.map(b => b.start))
+  const last = Math.max(...bands.map(b => b.end))
+  return bands.map(({ y, start, end }) => ({
+    y, start: (start - first) / (last - first), end: (end - first) / (last - first),
   }))
 }
 
 export function column({ start, end }, progress, edge) {
   const t = clamp((progress - start) / (end - start))
-  return Math.round(edge * t)
+  return Math.round(edge * (0.7 * t + 0.3 * smooth(t)))
 }
 
-// Cache each low resolution landscape until a resize. The paper and photo
-// stay still. Both the canvas crops and the clipping polygon use the same
-// integer columns, so there is no fractional gap between the two layers.
-export function createGrid(scene, canvas, sheet) {
-  const context = canvas.getContext('2d')
-  const size = Math.max(9, Math.min(scene.clientWidth, scene.clientHeight) / 38)
-  const cols = Math.round(scene.clientWidth / size)
-  const rows = Math.round(scene.clientHeight / size)
-  const edge = cols - Math.max(3, Math.round(cols * 0.118))
+// An irregular skyline one cell wide at a time, like the stepped-morph study.
+// Heights are stored as distances from the frame, for both top and bottom.
+function contour(cols, depth, seed) {
+  const random = sequence(seed)
+  const cells = []
+  let from = random() * depth
+  while (cells.length < cols) {
+    const span = 4 + Math.floor(random() * 7)
+    const to = depth * (from > depth / 2 ? random() * 0.18 : 0.5 + random() * 0.42)
+    for (let j = 0; j < span && cells.length < cols; j++) {
+      const y = from + (to - from) * j / span + (random() - 0.5) * 3.4
+      cells.push(Math.max(0, Math.round(y)))
+    }
+    from = to
+  }
+  const gap = Math.min(...cells)
+  return {
+    heights: cells.map(y => y - gap),
+    delays: cells.map((_, x) => 0.18 * x / cols + 0.32 * random()),
+    anchor: cells.indexOf(gap),
+  }
+}
+
+function height(a, b, x, progress) {
+  // Keep at least one column touching the frame throughout the handover.
+  const delay = x === a.anchor ? 0.5 : x === b.anchor ? 0 : b.delays[x]
+  const t = smooth(clamp(2 * (progress - delay)))
+  return a.heights[x] + (b.heights[x] - a.heights[x]) * t
+}
+
+// Size the canvas once. Only the two clipping paths change during a reveal.
+// The grid sits over the live shader and under the opaque, readable article.
+export function createGrid(scene, canvas, sheet, art, pose = [0, 0, 1]) {
+  const { width, height: h } = scene.getBoundingClientRect()
+  const cols = Math.min(60, Math.max(32, Math.round(width / 9)))
+  const rows = Math.round(h * cols / width)
+  const edge = cols - Math.round(cols * 0.085)
   const scale = Math.min(2, window.devicePixelRatio)
-  const cell = Math.round(size * scale)
-  const w = (canvas.width = cols * cell)
-  const h = (canvas.height = rows * cell)
-  scene.style.setProperty('--inset', 100 / cols + '%')
-  scene.style.setProperty('--row-gap', 100 / rows + '%')
-  scene.style.setProperty('--panel', ((edge - 1) * 100) / cols + '%')
-  const { cut, full } = sunset(cols, rows)
-  context.imageSmoothingEnabled = false
+  const w = canvas.width = Math.round(width * scale)
+  const pixels = canvas.height = Math.round(h * scale)
+  const ctx = canvas.getContext('2d')
+  const line = width < 540 ? 1 : Math.round(scale)
+  const mark = (i, length, count) => Math.round(length * i / count - line / 2)
+  ctx.fillStyle = 'white'
+  for (let x = 1; x < cols; x++) ctx.fillRect(mark(x, w, cols), 0, line, pixels)
+  for (let y = 1; y < rows; y++) ctx.fillRect(0, mark(y, pixels, rows), w, line)
+  scene.style.setProperty('--panel', edge * 100 / cols + '%')
 
-  const grid = new Path2D()
-  const line = Math.max(1, Math.round(0.72 * scale))
-  for (let x = 0; x <= w; x += cell) grid.rect(Math.min(w - line, x), 0, line, h)
-  for (let y = 0; y <= h; y += cell) grid.rect(0, Math.min(h - line, y), w, line)
+  const depth = Math.min(8, Math.round(rows * 0.21))
+  const shapes = new Map()
+  function shape(i) {
+    if (!shapes.has(i)) shapes.set(i, {
+      top: contour(cols, depth, (i + 1) * 7919),
+      bottom: contour(cols, depth, (i + 1) * 104729),
+    })
+    return shapes.get(i)
+  }
 
-  let current, bands
-  return (progress, index) => {
-    if (current !== index) {
-      current = index
-      bands = rowBands(rows, index)
+  const xs = Array.from({ length: cols + 1 }, (_, i) => i * 100 / cols + '%')
+  const ys = Array.from({ length: rows + 1 }, (_, i) => i * 100 / rows + '%')
+  let a = shape(pose[0]), b = shape(pose[1]), blend = pose[2], hover = -1
+  let current, bands, reveal = 0
+
+  function outline() {
+    if (reveal === 1) {
+      art.style.clipPath = 'none'
+      return
     }
-    context.clearRect(0, 0, w, h)
-    const points = ['0 0']
-    for (const band of bands) {
-      const { y, height } = band
-      const x = column(band, progress, edge)
-      const left = x * cell
-      const top = y * cell
-      const block = height * cell
-      context.drawImage(cut, 0, y, cols - x, height, left, top, w - left, block)
-      // Fill the silhouette into a continuous strip as each row docks.
-      if (edge - x < 6) {
-        context.globalAlpha = 1 - (edge - x) / 6
-        context.drawImage(full, 0, y, cols - x, height, left, top, w - left, block)
-        context.globalAlpha = 1
+    const points = new Array(cols * 4)
+    // As the project opens, the last few columns fill into a straight strip.
+    const inset = (side, x) => {
+      const flatten = smooth(clamp((reveal - 0.34 - b[side].delays[x] * 0.36) / 0.46))
+      return Math.max(0, Math.round(height(a[side], b[side], x, blend) * (1 - flatten)) - (x === hover ? 1 : 0))
+    }
+    for (let i = 0; i < cols; i++) {
+      const j = cols - 1 - i
+      const y = ys[inset('top', i)]
+      const bottom = ys[rows - inset('bottom', j)]
+      points[2 * i] = xs[i] + ' ' + y
+      points[2 * i + 1] = xs[i + 1] + ' ' + y
+      points[cols * 2 + i * 2] = xs[j + 1] + ' ' + bottom
+      points[cols * 2 + i * 2 + 1] = xs[j] + ' ' + bottom
+    }
+    art.style.clipPath = 'polygon(' + points.join(',') + ')'
+  }
+
+  return {
+    pose,
+    morph(from, to, t) {
+      this.pose = [from, to, t]
+      a = shape(from)
+      b = shape(to)
+      blend = t
+      outline()
+    },
+    lift(fraction) {
+      const x = Math.floor(fraction * cols)
+      if (hover === x) return
+      hover = x
+      outline()
+    },
+    reveal(progress, index) {
+      if (current !== index) {
+        current = index
+        bands = rowBands(rows, index)
       }
-      const right = (x * 100) / cols + '%'
-      points.push(right + ' ' + (y * 100) / rows + '%', right + ' ' + ((y + height) * 100) / rows + '%')
-    }
-    context.fillStyle = 'rgba(109,108,124,.31)'
-    context.fill(grid)
-    sheet.style.clipPath = progress === 1 ? 'none' : 'polygon(' + points.join(',') + ',0 100%)'
-    sheet.style.setProperty('--text', clamp((progress - 0.44) / 0.46))
+      reveal = progress
+      const points = ['0 0']
+      for (const band of bands) {
+        const right = column(band, progress, edge) * 100 / edge + '%'
+        points.push(right + ' ' + ys[band.y], right + ' ' + ys[band.y + 1])
+      }
+      sheet.style.clipPath = progress === 1 ? 'none' : 'polygon(' + points.join(',') + ',0 100%)'
+      sheet.style.setProperty('--text', smooth(clamp((progress - 0.43) / 0.47)))
+      outline()
+    },
   }
 }

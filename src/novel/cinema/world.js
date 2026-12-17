@@ -854,6 +854,10 @@ export async function createCinema(canvas, { mobile = false, onProgress, assets 
   // ------------------------------------------------------------ film frames on the screen
   // The spot's projective map is square; the screen fills its full width and a centred band of its height.
   const band = SCREEN_H / SCREEN_W
+  // The visible part of the projection follows the viewport, independent
+  // of the GPU quality profile chosen when the cinema was first loaded.
+  const cardWidth = aspect => aspect < .54 ? .44 : aspect < .8 ? .59 : .86
+  let titleWidth = cardWidth(innerWidth / innerHeight)
   let lastCard = ''
   const held = new Map() // key -> its own uploaded texture (CARDS)
   const holdCard = async spec => {
@@ -862,10 +866,12 @@ export async function createCinema(canvas, { mobile = false, onProgress, assets 
     await nextFrame()
     const c = document.createElement('canvas')
     c.width = c.height = spec.size ?? frame.width
+    const paintedWidth = titleWidth
     paint(c, spec)
     const tex = new THREE.CanvasTexture(c)
     tex.colorSpace = THREE.SRGBColorSpace
     await nextFrame()
+    if (paintedWidth !== titleWidth) paint(c, spec)
     renderer.initTexture(tex)
     held.set(spec.key, tex)
   }
@@ -892,10 +898,10 @@ export async function createCinema(canvas, { mobile = false, onProgress, assets 
     g.fillStyle = ink
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    // An email of any length stays inside the screen; a portrait phone frames only its middle half.
+    // A portrait phone frames only the middle of the screen.
     const fitFont = (text, px, font) => {
       g.font = font(px)
-      const fit = Math.min(1, ((mobile ? 0.46 : 0.86) * S) / g.measureText(text).width)
+      const fit = Math.min(1, (titleWidth * S) / g.measureText(text).width)
       if (fit < 1) g.font = font(px * fit)
       return fit
     }
@@ -903,7 +909,7 @@ export async function createCinema(canvas, { mobile = false, onProgress, assets 
       const mono = px => `500 ${Math.round(px)}px "Geist Mono Variable", monospace`
       let spaced = kicker.toUpperCase().split('').join(' ')
       // Too wide for the phone's crop: tighter (thin-space) tracking first, then a smaller size.
-      if (mobile && fitFont(spaced, h * 0.05, mono) < 1) spaced = kicker.toUpperCase().split('').join('\u2009')
+      if (titleWidth < .86 && fitFont(spaced, h * 0.05, mono) < 1) spaced = kicker.toUpperCase().split('').join('\u2009')
       fitFont(spaced, h * 0.05, mono)
       g.globalAlpha = 0.8
       g.fillText(spaced, S / 2, y0 + h * 0.28)
@@ -946,6 +952,16 @@ export async function createCinema(canvas, { mobile = false, onProgress, assets 
     composer.setSize(w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
+    const nextWidth = cardWidth(camera.aspect)
+    if (nextWidth !== titleWidth) {
+      titleWidth = nextWidth
+      lastCard = ''
+      const end = held.get('end')
+      if (end) {
+        paint(end.image, CARDS.end)
+        end.needsUpdate = true
+      }
+    }
   }
   /** Render resolution, lowered by the stage when a GPU can't keep up. Point sprites scale with it. */
   function setDpr(d) {

@@ -85,9 +85,7 @@ function BoxOffice({ bind }) {
     <section
       ref={bind}
       aria-labelledby="five-box-title"
-      className="five-box tone-night grain-night pointer-events-auto text-white opacity-0"
-      // A short frame: the board scrolls inside itself (five.css), so the wheel is its own there, not the smooth scroll's (lib/scroll.js).
-      onPointerEnter={e => e.currentTarget.toggleAttribute('data-lenis-prevent', e.currentTarget.scrollHeight > e.currentTarget.clientHeight)}
+      className="five-box tone-night pointer-events-auto text-white opacity-0"
     >
       <div className="flex min-h-9 flex-wrap items-center gap-x-4">
         <h3 id="five-box-title" className="kicker text-[#ffd9a0]">Box office</h3>
@@ -117,7 +115,7 @@ function BoxOffice({ bind }) {
  * them to play one; while one plays, Stop and its name (lib/autoplay.js: real time, with the music; any scroll,
  * touch or key of the reader's takes over). In the dance it carries the song's credit.
  */
-const PILL = 'kicker gloss tone-night inline-flex min-h-11 items-center gap-3 px-5' // index.css "Chrome"
+const PILL = 'inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-[#070912e6] px-5 font-sans text-sm text-white hover:bg-[#252b3b]'
 function ScenePlayer() {
   const [now, setNow] = useState(autoplay.playing)
   const [open, setOpen] = useState(false)
@@ -150,12 +148,12 @@ function ScenePlayer() {
   return (
     <div data-autoplay onKeyDown={onKey} className="tone-night grid justify-items-end gap-2">
       {open && !now && (
-        <ul id="five-scenes" aria-label="Scenes" className="panel-night grain-night grid gap-1 p-2">
+        <ul id="five-scenes" aria-label="Scenes" className="rounded-xl border border-white/15 bg-[#080c16f5] p-2">
           {LEVELS.map(l => (
             <li key={l.name}>
-              <button type="button" onClick={() => play([l.name])} className="dither-hover flex min-h-11 w-full items-baseline gap-3 rounded-[5px] px-3 text-left text-white hover:text-[#ffd9a0]">
-                <span className="kicker text-[#8fc8ff]">{SLATES[l.name].label}</span>
-                <span className="font-display text-[1.05rem]">{SLATES[l.name].text}</span>
+              <button type="button" onClick={() => play([l.name])} className="flex min-h-11 w-full items-center justify-between gap-4 rounded-md px-3 text-left text-white hover:bg-white/10">
+                <span className="font-mono text-xs text-[#aaccee]">{SLATES[l.name].label}</span>
+                <span className="font-sans tracking-tight">{SLATES[l.name].text}</span>
               </button>
             </li>
           ))}

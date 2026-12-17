@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { store } from '../lib/store'
 import { createAura } from './aura'
+import { createRise, titleOpacity } from './project-rise'
 import './turn.css'
 
 // The reader may arrive by a direct link, the Contents or the landing's
@@ -15,14 +16,25 @@ const chapters = ['Intro', 'About', 'Projects', 'More projects', 'Lab', 'Tools',
 
 export default function PageTurn() {
   const root = useRef(null)
+  const title = useRef(null)
   useEffect(() => {
     const canvas = root.current
+    const wordmark = title.current
     const motion = matchMedia('(prefers-reduced-motion: no-preference)')
-    let renderer, frame, animation
+    let renderer, hill, frame, animation
     const stop = () => {
       cancelAnimationFrame(frame)
       canvas.hidden = true
+      wordmark.style.opacity = '0'
       animation = null
+    }
+    function paint(a) {
+      if (a.name === 'Projects') {
+        hill.paint(a.progress, true)
+        wordmark.style.opacity = titleOpacity(a.progress, true)
+      } else {
+        renderer.paint('jump', a.name, a.progress, a.phase + 2.08 * a.progress, a.reverse, a.origin)
+      }
     }
 
     // Keep a complete frame between the two sweeps, even if a cold 3D
@@ -54,17 +66,26 @@ export default function PageTurn() {
       }
       if (p >= 1) return stop()
       a.progress = p
-      renderer.paint('jump', a.name, p, a.phase + 2.08 * p, a.reverse, a.origin)
+      paint(a)
       frame = requestAnimationFrame(tick)
     }
     navigate = (name, commit, origin) => {
       if (name === 'Projects') dispatchEvent(new Event('novel:projects'))
       stop()
       if (!motion.matches || document.hidden) return commit()
-      renderer ??= createAura(canvas)
-      if (!renderer) return commit()
+      const projects = name === 'Projects'
+      canvas.classList.toggle('pixel-rise', projects)
+      if (projects) {
+        hill ??= createRise(canvas)
+        if (!hill) return commit()
+        hill.resize(innerWidth, innerHeight, origin?.x)
+      } else {
+        if (!renderer) renderer = createAura(canvas)
+        else renderer.resize()
+        if (!renderer) return commit()
+      }
       animation = {
-        name, commit, origin, duration: origin ? 1140 : name === 'Tools' ? 800 : 980,
+        name, commit, origin, duration: projects ? 1560 : origin ? 1140 : name === 'Tools' ? 800 : 980,
         reverse: scrollY > 0 && chapters.indexOf(name) < chapters.indexOf(store.chapterLabel ?? 'Intro'),
         section: name === 'Contact' ? 'epilogue' : null,
         last: performance.now(), progress: 0, phase: 0.47 * chapters.indexOf(name),
@@ -81,9 +102,11 @@ export default function PageTurn() {
     // Only intentional jumps need a screen cover. Ordinary scroll follows each
     // chapter's own light, ink or paper, with no global timer running over it.
     const resize = () => {
-      renderer?.resize()
       const a = animation
-      if (a) renderer.paint('jump', a.name, a.progress, a.phase + 2.08 * a.progress, a.reverse, a.origin)
+      if (!a) return
+      if (a.name === 'Projects') hill.resize(innerWidth, innerHeight, a.origin?.x)
+      else renderer.resize()
+      paint(a)
     }
     const interrupt = () => {
       if (animation) stop()
@@ -122,5 +145,8 @@ export default function PageTurn() {
     }
   }, [])
 
-  return <canvas className="page-turn" hidden aria-hidden="true" ref={root} />
+  return <>
+    <canvas className="page-turn" hidden aria-hidden="true" ref={root} />
+    <div className="project-wordmark jump-wordmark" aria-hidden="true" ref={title}><small>02</small>Projects</div>
+  </>
 }

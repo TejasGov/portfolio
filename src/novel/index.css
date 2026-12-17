@@ -938,19 +938,13 @@ section[tabindex='-1']:focus {
 @media (prefers-reduced-motion: reduce) { [class*='animation:blink'] { animation: none !important; } }
 
 /* ================================================== Chapter Two's lobby: More projects + In the lab */
-/* The player ends on paper. Keep its join solid even on a first visit without WebGL. */
-#also { background: linear-gradient(var(--paper) 24svh, transparent 24svh) }
-.lobby-ground {
-  padding-block: calc(24svh + 4rem) calc(24svh + 5rem);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 24svh, #000 calc(100% - 24svh), transparent 100%);
-}
 /* Three's seam title keys off Two's end; while the lobby is still ahead, it waits (ChapterTwo.jsx Lobby). */
 html[data-lobby-ahead] #three .fixed:has(#three-title) {
   visibility: hidden;
 }
 #also [id^="also-"],
 #also [id^="lab-"] {
-  scroll-margin-top: 7.5rem; /* clear of the header pills and their paper fade (Book.jsx) when the Contents jumps here */
+  scroll-margin-top: 7.5rem; /* clear of the fixed header on a Contents jump */
 }
 
 /* A poster that has not slid up yet (below) is 56px low: a jump allows for it, so it settles clear of the header. */
@@ -1105,22 +1099,6 @@ html[data-lobby-ahead] #three .fixed:has(#three-title) {
   opacity: 1;
 }
 
-/* The lab: a quiet index, like a credit roll. Number, then the entry, then its stack. */
-.lab-row {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.35rem;
-}
-@media (min-width: 768px) {
-  .lab-row {
-    grid-template-columns: 4.5rem minmax(0, 1fr) 15rem;
-    gap: 1.5rem;
-    align-items: baseline;
-  }
-  .lab-meta {
-    text-align: right;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .lobby-wall[data-enter] .one-sheet,
   .lab[data-enter] {

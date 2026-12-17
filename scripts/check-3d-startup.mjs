@@ -20,6 +20,32 @@ const cases = [
   { name: 'no WebGL', width: 1280, height: 720 },
 ]
 
+async function checkProjectRise(page) {
+  const frame = fraction => page.$eval('.project-wave', async (track, fraction) => {
+    const y = scrollY + track.getBoundingClientRect().top + fraction * (track.offsetHeight - innerHeight)
+    scrollTo({ top: y, behavior: 'instant' })
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const canvas = track.querySelector('canvas')
+    const { width, height } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+    const pixels = new Uint32Array(data.buffer)
+    return {
+      crisp: getComputedStyle(canvas).imageRendering === 'pixelated' && canvas.clientWidth / width >= 8,
+      colours: new Set(pixels).size,
+      opaque: data.every((v, i) => i % 4 !== 3 || v === 255),
+      clear: pixels.every(v => v === 0),
+      title: Number(track.querySelector('.project-wordmark').style.opacity),
+      signature: canvas.toDataURL(),
+    }
+  }, fraction)
+  const hill = await frame(.35)
+  assert.ok(hill.crisp && hill.colours > 25 && hill.opaque && hill.title > .9, 'missing pixel gradient or title')
+  assert.ok((await frame(.7)).colours < hill.colours, 'gradient did not rise')
+  assert.ok((await frame(.35)).signature === hill.signature, 'reverse scroll did not retrace the gradient')
+  const gallery = await frame(1)
+  assert.ok(gallery.clear && !gallery.title, 'cover still visible over Projects')
+}
+
 for (const { name, ...viewport } of cases) {
   // A fresh browser per run also clears the driver's in-process program cache.
   const browser = await puppeteer.launch({ headless: true, args: ['--enable-unsafe-swiftshader'] })
@@ -154,10 +180,13 @@ for (const { name, ...viewport } of cases) {
         items.length === 7 && items.every(li => li.textContent && li.querySelector('img')?.src.endsWith('.svg'))))
       await page.keyboard.press('Escape')
       await page.waitForSelector('#p-cognifight', {hidden: true})
+      if (name === 'reduced motion') assert.equal(await page.$('.project-wave'), null)
+      else await checkProjectRise(page)
       if (name === 'desktop') {
         await page.keyboard.press('/')
         await page.waitForSelector('#contents[open]')
-        await page.$$eval('#contents button', buttons => buttons.find(b => b.textContent === 'Commit City').click())
+        await page.click('#contents [aria-label="Projects links"]')
+        await page.click('#contents button::-p-text(Commit City)')
         await open('commit-city')
         assert.ok(await page.$('.tg-actions a[href*="github.com"]'))
       }

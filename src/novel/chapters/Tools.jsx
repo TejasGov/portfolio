@@ -1,3 +1,7 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUpRight, BrainCircuit, LineChart, Flame, Layers, Network } from 'lucide-react'
+import { technologies } from '@/data/technologies'
+import { ScrollTrigger } from '../lib/scroll'
 import { LAB, MORE_PROJECTS, PROJECTS } from '../content'
 import { goTo, goToId } from '../Book'
 import { turnPage } from '../scroll/PageTurn'
@@ -26,56 +30,78 @@ const ONCE = USES.map(u => ({ ...u, tools: u.tools.filter(t => !OFTEN.some(o => 
 console.assert(USES.every(u => u.tools.length) && !TOOLS.some(t => t.name in SPELL), 'tools: every project lists its tools, each under one spelling')
 
 const day = iso => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-const LINK = 'inline-flex min-h-11 items-center text-left underline decoration-ink/30 underline-offset-4 hover:decoration-ink'
-const ROW = 'dots-top grid gap-x-6 py-2 md:grid-cols-[11rem_6.5rem_minmax(0,1fr)] md:items-baseline'
+const symbols = { Streamlit: LineChart, PyTorch: Flame, 'scikit-learn': Network, 'Qwen2.5': BrainCircuit }
+
+function ToolIcon({ name }) {
+  const icon = technologies[name === 'Tailwind' ? 'Tailwind CSS' : name]
+  const Symbol = symbols[name] ?? Layers
+  return icon ? <img src={icon.src} alt="" width="20" height="20" loading="lazy" /> : <Symbol size={20} strokeWidth={1.65} aria-hidden />
+}
 
 export default function Tools() {
+  const [tool, setTool] = useState(OFTEN[0])
+  const previousTool = useRef(tool)
+  // A long list can move the WebGL chapters below it, especially on phones.
+  useLayoutEffect(() => {
+    if (previousTool.current === tool) return
+    previousTool.current = tool
+    const frame = requestAnimationFrame(() => ScrollTrigger.refresh())
+    return () => cancelAnimationFrame(frame)
+  }, [tool])
   return (
-    <section id="tools" aria-labelledby="tools-title" className="tone-paper mt-24 scroll-mt-[7.5rem] md:mt-32">
-      <p className="kicker text-stamp">Stack · from the projects above</p>
-      <h2 id="tools-title" className="display-title mt-3 block text-[clamp(1.9rem,3.6vw,3.2rem)] leading-[0.95] text-ink"><span>My</span> <span className="title-heavy">tools</span></h2>
-      <p className="mt-4 max-w-[60ch] font-serif text-lg text-ink/80">What I used, and where. Each name goes to its project.</p>
-      <ul className="mt-8">
-        {OFTEN.map(t => (
-          <li key={t.name} className={ROW}>
-            <h3 className="font-display text-[1.25rem] leading-tight text-ink">{t.name}</h3>
-            <p className="kicker text-[11px]! text-ink/70">{t.uses.length} projects</p>
-            <ul className="flex flex-wrap gap-x-4 font-serif text-[1.02rem] text-ink">
-              {t.uses.map(u => (
-                <li key={u.title}><button type="button" onClick={u.go} className={LINK}>{u.title}</button></li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-      <h3 className="kicker mt-10 text-ink/70">Used in one project</h3>
-      <ul className="mt-3">
-        {ONCE.map(u => (
-          <li key={u.title} className={ROW}>
-            <button type="button" onClick={u.go} className={`${LINK} font-serif text-[1.02rem] text-ink md:col-span-2`}>{u.title}</button>
-            <p className="pb-2 font-mono text-[12.5px] leading-[1.7] tracking-[0.04em] text-ink/75 md:pb-0">{u.tools.join(' · ')}</p>
-          </li>
-        ))}
-      </ul>
-
-      <div id="github" className="mt-16 scroll-mt-[7.5rem] md:mt-20">
-        <p className="kicker text-stamp">GitHub · public repos</p>
-        <h3 className="mt-2 font-display text-[1.6rem] leading-tight text-ink md:text-[1.9rem]">Recently pushed</h3>
-        <p className="mt-2 max-w-[60ch] font-serif text-[1.02rem] text-ink/80">
-          {github.publicRepos} public repos. These are the {github.repos.length} I pushed to last, as of {day(github.fetched)}.
-        </p>
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <section id="tools" aria-labelledby="tools-title" className="mt-24 scroll-mt-[7.5rem] md:mt-32">
+      <div className="collection-head">
+        <h2 id="tools-title">My tools</h2>
+        <p>Pick a tool to see where I used it.</p>
+      </div>
+      <div className="tool-browser">
+        <div className="tool-options" role="group" aria-label="Filter projects by tool">
+          {OFTEN.map(t => (
+            <button key={t.name} type="button" aria-pressed={t === tool} aria-controls="tool-projects" onClick={() => setTool(t)}>
+              <ToolIcon name={t.name} />
+              {t.name}
+            </button>
+          ))}
+        </div>
+        <div id="tool-projects">
+          <h3 aria-live="polite" aria-atomic="true">{tool.name} <span className="collection-number">{tool.uses.length} projects</span></h3>
+          <ul>
+            {tool.uses.map(u => (
+              <li key={u.title}>
+                <button type="button" onClick={u.go}>{u.title} <ArrowUpRight size={16} aria-hidden /></button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <details className="tool-other" onToggle={() => ScrollTrigger.refresh()}>
+        <summary>Tools used in one project</summary>
+        <ul>
+          {ONCE.map(u => (
+            <li key={u.title}>
+              <button type="button" onClick={u.go}>{u.title} ↗</button>
+              <p>{u.tools.join(' · ')}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <div id="github" className="mt-16 scroll-mt-[7.5rem] md:mt-24">
+        <div className="collection-head">
+          <h3>Recently pushed</h3>
+          <a href={github.profile} target="_blank" rel="noreferrer">{github.publicRepos} public repositories on GitHub ↗</a>
+        </div>
+        <ul>
           {github.repos.map(r => (
-            <li key={r.name} className="flex">
-              <a href={r.url} target="_blank" rel="noreferrer" className="gloss flex min-h-[5.5rem] w-full flex-col gap-1 px-4 py-3">
-                <span className="font-display text-[1.1rem] leading-tight">{r.name} ↗</span>
-                <span className="kicker text-[11px]! opacity-75">{[r.language, `pushed ${day(r.pushed)}`].filter(Boolean).join(' · ')}</span>
-                {r.about && <span className="mt-1 font-serif text-[0.95rem] leading-snug opacity-85">{r.about}</span>}
+            <li key={r.name}>
+              <a href={r.url} target="_blank" rel="noreferrer">
+                <span>{r.name} <ArrowUpRight size={18} aria-hidden /></span>
+                <span className="collection-number">{[r.language, day(r.pushed)].filter(Boolean).join(' · ')}</span>
+                {r.about && <span>{r.about}</span>}
               </a>
             </li>
           ))}
         </ul>
-        <a href={github.profile} target="_blank" rel="noreferrer" className={`${LINK} kicker mt-3 text-ink`}>All of them on GitHub ↗</a>
+        <p className="collection-number">Updated {day(github.fetched)}</p>
       </div>
     </section>
   )

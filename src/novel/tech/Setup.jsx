@@ -66,9 +66,10 @@ export default function Setup() {
 
   return (
     <section id="setup" aria-labelledby="setup-title" className="mt-24 scroll-mt-[7.5rem] md:mt-32">
-      <p className="kicker text-stamp">Hardware · on my desk</p>
-      <h2 id="setup-title" className="display-title mt-3 block text-[clamp(1.9rem,3.6vw,3.2rem)] leading-[0.95] text-ink"><span>My</span> <span className="title-heavy">setup</span></h2>
-      <p className="mt-4 max-w-[60ch] font-serif text-lg text-ink/80">What I build on. Drag to turn it. Pick anything to see what it is.</p>
+      <div className="collection-head">
+        <h2 id="setup-title">My setup</h2>
+        <p>Drag to rotate the desk. Select an item to explore it.</p>
+      </div>
       <div
         ref={box}
         aria-busy={!ready}

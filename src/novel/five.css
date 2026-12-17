@@ -86,9 +86,8 @@
   scrollbar-color: rgb(255 255 255 / 0.3) transparent;
   padding: 6px 18px 10px;
   border-radius: var(--r-panel);
-  background-color: rgb(6 10 20 / 0.86); /* its grain is index.css .grain-night */
-  border-top: 1px solid rgb(255 226 184 / 0.7);
-  box-shadow: 0 -10px 22px -12px rgb(255 214 160 / 0.5);
+  background-color: rgb(6 10 20 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.16);
 }
 .five-box ol {
   display: grid;
@@ -105,7 +104,7 @@
   width: 100%;
   min-height: 44px;
   padding-block: 7px;
-  background: linear-gradient(90deg, var(--dot) 2px, transparent 2px) 0 0 / 6px 2px repeat-x; /* a rule of dots (index.css "Chrome") */
+  border-top: 1px solid rgb(255 255 255 / 0.14);
   text-align: left;
   transition: color 0.15s;
 }
@@ -137,10 +136,6 @@
 }
 .five-box button[aria-disabled='true'] {
   opacity: 0.45;
-}
-/* The page number steps aside: on a short or narrow frame it would sit on the board's last row. */
-body:has(.five-box:not([inert])) [data-folio] {
-  visibility: hidden;
 }
 /* A phone: the picture is a band across the frame; the signs sit closer under it and inside its edges. */
 @media (max-width: 760px) and (orientation: portrait) {
@@ -184,6 +179,12 @@ body:has(.five-box:not([inert])) [data-folio] {
   }
 }
 /* While the scene list is open, the slate steps aside: on a phone it sat on the list's seventh and eighth rows. */
+#five-scenes {
+  max-height: min(60svh, 75svh - 6rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff55 transparent;
+}
 body:has(#five-scenes) .five-slate {
   visibility: hidden;
 }

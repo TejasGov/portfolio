@@ -1,0 +1,185 @@
+/* Continue the project index's paper through the desk, then let the
+   existing title for Work show through the last part of the sheet. */
+#also {
+  --stock: #fcfbf8;
+  --ink: #201f23;
+  --copy: #57545b;
+  --rule: #dddcd6;
+  --accent: #ad4326;
+  background: linear-gradient(var(--stock) 24svh, transparent 24svh);
+  font: 430 1rem/1.5 var(--font-sans);
+  color: var(--ink);
+}
+#also .lobby-ground {
+  background: linear-gradient(var(--stock) calc(100% - 52svh),var(--paper) calc(100% - 24svh));
+  padding-block: 1.5rem calc(24svh + 5rem);
+  mask-image: linear-gradient(black calc(100% - 24svh),transparent);
+}
+#also .lobby-m1 { border-top: 1px solid var(--rule); }
+#also h2 {
+  font-size: clamp(2.3rem,1rem + 3.6vw,4.65rem);
+  font-weight: 490;
+  line-height: 1.06;
+  letter-spacing: -.058em;
+}
+#also .collection-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem 2rem;
+  margin-bottom: clamp(1.25rem, 3.5vw, 3rem);
+}
+#also .collection-head p {
+  max-width: 50ch;
+  color: var(--copy);
+  font-size: .98rem;
+  letter-spacing: -.012em;
+  text-wrap: pretty;
+}
+#also :is(a, button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#also :is(a, button):hover { color: var(--accent); }
+#also :is(.one-sheet-shade,.one-sheet-face) {
+  border-radius: .4rem;
+  box-shadow: none;
+}
+#also .one-sheet-face { background-image: none; }
+#also .one-sheet-top { font-size: max(.66rem,3.8cqi); letter-spacing: .115em; text-align: start; }
+#also .one-sheet-title {
+  font-stretch: normal;
+  text-transform: none;
+  font-size: 10.5cqi;
+  font-weight: 550;
+  letter-spacing: -.045em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+#also .one-sheet-line {
+  font: 410 max(.84rem,5.05cqi)/1.4 var(--font-sans);
+  letter-spacing: -.012em;
+  text-wrap: pretty;
+}
+#also .one-sheet-bill {
+  font: 430 max(.68rem,4.1cqi)/1.5 var(--font-mono);
+  letter-spacing: -.025em;
+  text-align: start;
+  text-transform: none;
+}
+#also .one-sheet-links { gap: 1.4rem; margin-top: .25rem; font-size: .94rem; }
+#also .one-sheet-links a { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: .24em; }
+#also .one-sheet-links a:hover { text-decoration-color: currentColor; }
+#also summary { list-style: none; cursor: pointer; }
+#also summary::-webkit-details-marker { display: none; }
+#also summary::after {
+  content: '+';
+  justify-self: end;
+  color: var(--copy);
+  font: 350 1.5rem/1 var(--font-sans);
+}
+#also details[open] > summary::after { content: '−'; color: var(--accent); }
+.collection-number { font: 440 .8rem/1.5 var(--font-mono); color: var(--copy); }
+#lab ol { border-bottom: 1px solid var(--rule); }
+#lab summary, .lab-notes {
+  display: grid;
+  grid-template-columns: 5% 30% minmax(0,1fr) 2rem;
+  column-gap: 1.4rem;
+  align-items: baseline;
+}
+#lab summary {
+  border-top: 1px solid var(--rule);
+  padding-block: clamp(1.35rem,2.2vw,2.3rem);
+}
+.lab-name { font-size: clamp(1.25rem,.65rem + 1.25vw,1.8rem); line-height: 1.16; letter-spacing: -.035em; font-weight: 510; }
+#lab summary:hover .lab-name, #lab details[open] .lab-name { color: var(--accent); }
+.lab-desc { max-width: 56ch; text-wrap: pretty; color: var(--copy); }
+.lab-notes { padding-bottom: 2rem; font-size: .96rem; }
+.lab-notes > p { grid-column: 2; font: 440 .8rem/1.7 var(--font-mono); color: var(--copy); }
+.lab-notes blockquote { margin-top: .8rem; font: 440 1.24rem/1.35 var(--font-serif); max-width: 55ch; }
+#setup .tray-paper { background: #f0ede7; box-shadow: inset 0 0 0 1px var(--rule); }
+#setup .tray-paper::before { opacity: .4; }
+
+.tool-browser {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 6vw;
+  align-items: start;
+  margin-bottom: 1.8rem;
+}
+.tool-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .4rem 1rem; }
+.tool-options button {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: .8rem 1rem;
+  min-height: 3.4rem;
+  font-size: clamp(1rem,.8rem + .5vw,1.28rem);
+  letter-spacing: -.026em;
+  border-radius: .4rem;
+  transition: background-color .2s, color .2s;
+}
+.tool-options img { object-fit: contain; filter: brightness(0); }
+#tools .tool-options button:hover { background-color: #edebe6; }
+#tools .tool-options button[aria-pressed=true] { color: white; background: var(--ink); }
+.tool-options [aria-pressed=true] img { filter: brightness(0) invert(1); }
+#tool-projects h3, #github h3 {
+  font-size: clamp(1.65rem,1rem + 1.5vw,2.35rem);
+  font-weight: 485;
+  line-height: 1.2;
+  letter-spacing: -.045em;
+}
+#tool-projects h3 { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: .75rem; }
+#tool-projects h3 span { letter-spacing: 0; }
+#tool-projects li, .tool-other, #github li { border-top: 1px solid var(--rule); }
+#tool-projects button, .tool-other summary, #github li a span:first-child {
+  text-align: start;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.75rem;
+  gap: .6rem;
+  letter-spacing: -.015em;
+}
+.tool-other summary { padding-block: 1.1rem; font-size: 1.1rem; }
+.tool-other li {
+  display: grid;
+  grid-template-columns: minmax(11rem, 34%) 1fr;
+  align-items: baseline;
+  gap: 1rem;
+}
+.tool-other button { text-align: start; min-height: 2.75rem; }
+.tool-other p { font-size: .94rem; color: var(--copy); }
+#github .collection-head { margin-bottom: 1.5rem; }
+#github .collection-head a { display: inline-flex; min-height: 2.75rem; align-items: center; }
+#github ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(1.5rem,3.6vw,4.8rem); }
+#github li a { display: grid; gap: .3rem; padding-block: 1.15rem 1.6rem; height: 100%; align-content: start; }
+#github li a span:first-child { font-weight: 510; font-size: 1.25rem; min-height: 0; letter-spacing: -.03em; }
+#github li a span:nth-child(3) { color: var(--copy); font-size: .93rem; margin-top: .5rem; }
+#github > p { margin-top: .8rem; }
+@media (max-width: 900px) {
+  .tool-browser { gap: 2rem; }
+  .tool-options button { gap: .6rem; padding: .5rem; }
+  #github ul { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 1099px), (max-height: 559px), (prefers-reduced-motion: reduce) {
+  .lobby-m1-head { padding-top: clamp(4.5rem, 10vh, 7rem); }
+}
+.lobby-m1.is-flow .lobby-m1-head { padding-top: 6rem; }
+@media (max-width: 760px) {
+  .tool-browser { grid-template-columns: 1fr; }
+  .tool-options { gap: .2rem .4rem; }
+  .tool-options button { min-height: 2.75rem; }
+  .tool-other li { grid-template-columns: 1fr; gap: 0; margin-bottom: .7rem; }
+  #lab summary, .lab-notes { grid-template-columns: 1.5rem 1fr 1.3rem; gap: .55rem; }
+  .lab-desc, .lab-notes > div { grid-column: 2 / -1; }
+  #lab summary::after { grid-column: 3; grid-row: 1; }
+  #lab .lab-notes > p { grid-column: 2 / -1; }
+  #also .collection-head p { font-size: .9rem; }
+  #also .lobby-wall { margin-top: 1.4rem; }
+}
+@media (max-width: 510px) {
+  #github ul { grid-template-columns: 1fr; }
+  #github li a { padding-block: .9rem; }
+  #github .collection-head { gap: .25rem; }
+  .tool-options button { font-size: .94rem; }
+}

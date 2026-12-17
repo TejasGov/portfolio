@@ -158,31 +158,3 @@ export function drawAccent(el, tone) {
     }
   }
 }
-
-// Each column of the chapter break follows the same arc, in whole squares.
-export function drawWave(canvas) {
-  const w = (canvas.width = max(56, round(canvas.clientWidth / 12)))
-  const h = (canvas.height = max(38, round(canvas.clientHeight / 12)))
-  const c = canvas.getContext('2d')
-  const spectrum = gradient([
-    [0, 0xffc284],
-    [0.28, 0xff947e],
-    [0.48, 0xff80bd],
-    [0.68, 0xc78fff],
-    [1, 0x91aaff],
-  ])
-  const size = round(h * 0.25)
-  for (let x = 0; x < w; x++) {
-    const y = round(h * (0.23 + 0.155 * (1 + cos((2 * Math.PI * x) / w))))
-    c.fillStyle = '#fcfbf8'
-    c.fillRect(x, y + floor(size / 2), 1, h)
-    for (let i = -3; i < size + 3; i++) {
-      const t = i / size
-      const fade = clip(min(t, 1 - t) * 2.4)
-      c.fillStyle = 'rgb(' + spectrum(t).map(round).join(',') + ')'
-      c.globalAlpha = 0.75 * fade + (hash(x, i) > 0.86 ? 0.16 : 0)
-      c.fillRect(x, y + i, 1, 1)
-    }
-    c.globalAlpha = 1
-  }
-}
