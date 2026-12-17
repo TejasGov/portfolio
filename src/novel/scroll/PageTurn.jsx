@@ -6,8 +6,8 @@ import './turn.css'
 // The reader may arrive by a direct link, the Contents or the landing's
 // shortcuts. Only explicit page picks need to cut to a new scroll position.
 let navigate
-export function turnPage(name, commit) {
-  if (navigate) navigate(name, commit)
+export function turnPage(name, commit, origin) {
+  if (navigate) navigate(name, commit, origin)
   else commit()
 }
 
@@ -54,17 +54,17 @@ export default function PageTurn() {
       }
       if (p >= 1) return stop()
       a.progress = p
-      renderer.paint('jump', a.name, p, a.phase + 2.08 * p, a.reverse)
+      renderer.paint('jump', a.name, p, a.phase + 2.08 * p, a.reverse, a.origin)
       frame = requestAnimationFrame(tick)
     }
-    navigate = (name, commit) => {
+    navigate = (name, commit, origin) => {
       if (name === 'Projects') dispatchEvent(new Event('novel:projects'))
       stop()
       if (!motion.matches || document.hidden) return commit()
       renderer ??= createAura(canvas)
       if (!renderer) return commit()
       animation = {
-        name, commit, duration: name === 'Tools' ? 800 : 980,
+        name, commit, origin, duration: origin ? 1140 : name === 'Tools' ? 800 : 980,
         reverse: scrollY > 0 && chapters.indexOf(name) < chapters.indexOf(store.chapterLabel ?? 'Intro'),
         section: name === 'Contact' ? 'epilogue' : null,
         last: performance.now(), progress: 0, phase: 0.47 * chapters.indexOf(name),
@@ -83,7 +83,7 @@ export default function PageTurn() {
     const resize = () => {
       renderer?.resize()
       const a = animation
-      if (a) renderer.paint('jump', a.name, a.progress, a.phase + 2.08 * a.progress, a.reverse)
+      if (a) renderer.paint('jump', a.name, a.progress, a.phase + 2.08 * a.progress, a.reverse, a.origin)
     }
     const interrupt = () => {
       if (animation) stop()

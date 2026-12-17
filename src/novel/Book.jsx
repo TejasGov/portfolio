@@ -8,13 +8,13 @@ import { ALSO_BUILT, CONTACT, JOURNEY, LAB, MORE_PROJECTS, PROJECTS, RESUME } fr
 import { landAt, landRole } from './film/journey'
 
 /*
- * The Contents: the site's one way to jump around. Every section in the site's order, by its plain name, with
+ * Shared destinations for the Contents and the stone portals. Every section in the site's order, with
  * each project and each role (newest first, Daiwa first) under it. `go` is { chapter, project | k } for goTo or
  * { id } for goToId; `worlds` are the 3D worlds prepared before the jump lands in them (warmed, below).
  */
 // Only the roles the film shows (film/journey.js ROLES_AT leaves out the ones still ahead); p: the role's own place in the film.
 const ROLES = [...JOURNEY].reverse().flatMap((s, r) => [...s.roles].reverse().filter(x => !x.future).map(x => ({ label: `${x.role} · ${x.org} · ${x.period}`, go: { chapter: 'three', k: JOURNEY.length - 1 - r, p: landRole(x) } })))
-const CONTENTS = [
+export const CONTENTS = [
   { title: 'About', sub: 'Who I am, where I’m from', go: { chapter: 'one' } },
   { title: 'Projects', sub: 'Five things I built', go: { chapter: 'two' }, items: PROJECTS.map(p => ({ label: p.title, go: { chapter: 'two', project: p.id } })) },
   { title: 'More projects', sub: 'Four more things I built', go: { id: 'also' }, items: MORE_PROJECTS.map(p => ({ label: p.title, go: { id: `also-${p.id}` } })), links: ALSO_BUILT },

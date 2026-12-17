@@ -21,16 +21,83 @@
 #landing .ld-links :is(a, button):hover, #landing .ld-links :is(a, button):focus-visible { color: var(--ld-amber); }
 #landing .ld-links :is(a, button):focus-visible { outline: 2px solid var(--ld-amber); outline-offset: -2px; }
 #landing .ld-links button[aria-pressed='true'] { color: var(--ld-amber); }
+#landing.is-plain #landing-motion,
+#landing-motion[aria-label="Play motion"] path:first-child,
+#landing-motion[aria-label="Pause motion"] path:last-child { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  #landing #landing-motion { display: none; }
+}
 
 /* The role and billing, top left, in once the name has landed (scene.js sets the opacity). */
 #landing .ld-sheet { position: absolute; inset: 0; pointer-events: none; }
-#landing .ld-bill { position: absolute; top: calc(var(--ld-edge) + 46px); left: var(--ld-edge); max-width: min(46%, 560px); margin: 0; color: var(--ld-dim); line-height: 1.8; text-shadow: 0 1px 12px rgb(2 2 4 / 0.9); }
+#landing .ld-bill { position: absolute; top: calc(var(--ld-edge) + 46px); left: var(--ld-edge); max-width: 46%; margin: 0; color: #c4c2c0; font-size: clamp(10px, .82vw, 13px); line-height: 1.7; text-shadow: 0 1px 8px #020204; }
 #landing .ld-bill b { display: block; color: var(--ld-screen); font-weight: 500; }
-#landing .ld-foot { position: absolute; left: var(--ld-edge); right: var(--ld-edge); bottom: var(--ld-edge); display: flex; justify-content: space-between; color: var(--ld-dim); }
+#landing .ld-bill span { white-space: nowrap; }
+#landing .ld-scroll { position: absolute; right: var(--ld-edge); bottom: 12%; color: var(--ld-dim); }
+
+/* One set of chapter controls doubles as the keyboard path into the 3D doors. */
+#portals {
+  position: absolute; inset: auto 0 0; z-index: 2;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 24px var(--ld-edge) max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgb(2 3 9 / .87) 55%);
+  pointer-events: none;
+}
+#portals button {
+  display: flex; align-items: baseline; gap: .5em; min-height: 44px;
+  padding: 12px 3px; background: transparent; border: 0; cursor: pointer;
+  font: 450 clamp(14px, 1.16vw, 20px)/1.22 var(--font-sans);
+  letter-spacing: -.025em; white-space: nowrap; pointer-events: auto; color: #f6f4ee;
+}
+#portals button span { color: #a2a7b7; font: 400 11px/1 var(--font-mono); letter-spacing: 0; }
+#portals button:is([data-lit],:focus-visible,:hover), #portals button[data-lit] span { color: var(--light, #ffbc88); }
+#portals button[data-lit] { text-shadow: 0 0 15px var(--light); }
+#portals button:focus-visible { outline: 1px solid #ffbc88; outline-offset: 1px; }
+#portals button[aria-busy=true] { text-decoration: underline dotted; text-underline-offset: .35em; }
+@media (max-width: 1050px) {
+  #portals { display: grid; grid-template-columns: repeat(5,auto); padding-top: 14px; }
+  #portals button { padding: 10px 2px; }
+  #landing .ld-scroll { display: none; }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  #portals { grid-template-columns: repeat(2, 46%); padding-top: 26px; background: linear-gradient(transparent, #020309ed 16%); }
+  #portals button { border-top: 1px solid #ffffff30; font-size: 16px; gap: 1em; align-items: center; }
+}
+@media (max-height: 740px) and (orientation: portrait) {
+  #portals { grid-template-columns: repeat(3,auto); padding-bottom: 4px; }
+  #portals button { font-size: 13px; gap: .3em; min-height: 38px; }
+  #portals button span { display: none; }
+}
+@media (max-height: 620px) and (orientation: landscape) {
+  #portals { padding: 12px 10px 2px; display: flex; gap: 16px; overflow-x: auto; pointer-events: auto; }
+  #portals button { font-size: 13px; min-height: 38px; }
+  #portals button span { display: none; }
+}
 
 /* The threshold's hold-to-enter. */
 #landing .ld-enter { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 16px; padding: 12px; background: none; border: 0; color: #dcd5c7; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.9s, visibility 0s 0.9s; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; touch-action: none; }
 #landing .ld-enter.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.9s; } /* hidden once gone: out of the tab order */
+#landing .ld-intro {
+  position: absolute; bottom: 114%; width: max-content; color: #faf6ee;
+  font: 400 clamp(15px,1.4vw,22px)/1.3 var(--font-sans);
+  letter-spacing: -.02em; pointer-events: none; text-shadow: 0 2px 16px #050609;
+}
+#landing .ld-intro strong {
+  display: block; margin-bottom: .23em; font: 520 clamp(42px,5.5vw,9svh)/1 var(--font-sans);
+  letter-spacing: -.06em;
+}
+#landing .ld-choice { margin-top: -12px; font: 400 14px/1.3 var(--font-sans); color: #c6bfb7; }
+@media (orientation:portrait) {
+  #landing .ld-intro strong { font-size: min(12vw,60px); }
+  #landing .ld-intro { bottom: 113%; }
+  #landing .ld-enter { top: 44%; }
+  #landing .ld-choice { text-shadow: 0 0 5px #000; }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  #landing .ld-intro { bottom: 93%; font-size: 13px; }
+  #landing .ld-intro strong { font-size: 32px; }
+  #landing .ld-enter { top: 58%; }
+}
 #landing .ld-enter:focus-visible { outline: 1px solid var(--ld-cool); outline-offset: 6px; }
 #landing .ld-enter svg { width: 60px; height: 60px; overflow: visible; }
 #landing .ld-enter circle { fill: none; stroke-width: 1; }
@@ -64,6 +131,9 @@
   #landing .ld-links { flex-wrap: nowrap; margin-left: auto; }
   #landing .ld-links :is(a, button):not(.keep) { display: none; }
   #landing .ld-bill { display: none; }
+}
+@media (max-width: 410px) {
+  #landing .ld-links :is(a,button) { padding-inline: 6px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #landing .ld-enter .dot { animation: none; }

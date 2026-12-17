@@ -95,17 +95,31 @@ for (const { name, ...viewport } of cases) {
       }
     }
     console.log(name, { readyMs: Math.round(metrics.ready), longestLoaderGapMs: Math.round(metrics.longestGap), landingRequests: assets.length })
+    const portals = await page.$$eval('#portals button', buttons => buttons.map(b => b.dataset.door))
+    assert.deepEqual(portals, ['About','Projects','More projects','Lab','Tools','My setup','Work','Games','Movies','Contact'])
+    if (metrics.plain) {
+      await page.focus('[data-door="Lab"]')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement.id === 'lab')
+    }
     if (name !== 'no WebGL') {
       if (name === 'desktop') await delay(800)
       const artwork = '/projects/smash-cricket.webp'
       assert.ok(!files.includes(artwork), 'Projects artwork loaded on the landing page')
       const start = await page.evaluate(() => performance.now())
-      if (viewport.isMobile) {
+      if (name === 'desktop') {
+        // The inner right arch in the 1280 x 720 rest shot. Click the actual
+        // canvas to exercise ray picking, not the corresponding HTML control.
+        await page.mouse.move(894, 315)
+        await page.waitForSelector('[data-door="Projects"][data-lit]')
+        await page.mouse.click(894, 315)
+      } else if (viewport.isMobile) {
         await page.tap('#landing [aria-haspopup="dialog"]')
         await page.waitForSelector('#contents[open]')
         await page.tap('#contents ol > li:nth-child(2) > button')
       } else {
-        await page.click('[data-projects]')
+        await page.focus('[data-projects]')
+        await page.keyboard.press('Enter')
       }
       await page.waitForFunction(() =>
         document.querySelector('header .readout')?.textContent === 'Projects' &&

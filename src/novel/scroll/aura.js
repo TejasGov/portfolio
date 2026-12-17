@@ -52,7 +52,7 @@ export function createAura(canvas) {
     image = light.createImageData(field.width, field.height)
   }
 
-  function paint(mode, name, p, phase, reverse = false) {
+  function paint(mode, name, p, phase, reverse = false, origin) {
     const paper = mode === 'paper', opening = mode === 'opening'
     const leaving = opening || (mode === 'jump' && p > 0.46)
     const edge = mode !== 'jump' ? p : leaving ? (p - 0.46) / 0.54 : p / 0.46
@@ -100,6 +100,27 @@ export function createAura(canvas) {
     light.putImageData(image, 0, 0)
     ctx.clearRect(0, 0, width, height)
     ctx.save()
+    // A portal jump grows out of its actual projection, then hands back to
+    // the destination's normal reveal once the screen is fully covered.
+    if (origin && !leaving) {
+      const cx = origin.x * width, cy = origin.y * height
+      const reach = Math.hypot(Math.max(cx,width-cx), Math.max(cy,height-cy))
+      const radius = (reach + 5 * grid) * edge ** 1.45
+      ctx.beginPath()
+      for (let y = 0; y < height; y += grid) {
+        const dy = y + grid/2 - cy
+        if (Math.abs(dy) >= radius) continue
+        const dx = Math.sqrt(radius * radius - dy * dy)
+        const step = i => grid * Math.round(i/grid)
+        const left = step(cx - dx - grid * (seed(y,1)-.5)*5)
+        const right = step(cx + dx + grid * (seed(y,2)-.5)*5)
+        ctx.rect(left, y, Math.max(0,right-left), grid)
+      }
+      ctx.clip()
+      ctx.drawImage(field,0,0,width,height)
+      ctx.restore()
+      return
+    }
     if (reverse) {
       ctx.translate(0, height)
       ctx.scale(1, -1)
