@@ -147,7 +147,7 @@ export default function Stage() {
       const st = stateAt(view, mouse, innerWidth / innerHeight)
       const sec = section(view)
       // Build the next chapter's world while the reader is paused, so its seam doesn't stall mid-scroll.
-      // In Three (a film that covers the stage), warm the arcade for Four (prepare skips while compiling).
+      // The desk at the end of Projects warms the arcade for Games.
       // In Four, the level on screen and the one after it (the next is built and compiled a level ahead),
       // and from its last level on, Five's first world (the pause at Four's end warms the swing, and on a
       // desktop the dive, so neither compiles over Five's open). In Five, in this order, the world on
@@ -158,7 +158,8 @@ export default function Stage() {
       const at = sec === 'four' ? levelAt(view.four) : sec === 'five' ? five.levelAt(view.five) : null, lv = at ? at.i : 0
       const ahead = (list, then = []) => list.slice(lv, lv + 2).map(l => l.name).concat(lv === list.length - 1 ? then : [])
       const near = (mobile ? [lv, lv + dir] : [lv, lv + dir, lv + 2 * dir, lv - dir]).filter(i => i >= 0 && i < five.LEVELS.length).map(i => five.LEVELS[i].name)
-      const todo = { work: [], three: ['arcade'], four: ahead(LEVELS, KEEP.four), five: near, epilogue: [five.LAST] }[sec]
+      const desk = sec === 'work' && store.chapterLabel === 'My setup'
+      const todo = { work: desk ? ['arcade'] : [], four: ahead(LEVELS, KEEP.four), five: near, epilogue: [five.LAST] }[sec]
       // Paused: the scroll has rested and the picture has glided to a stop, so a prepare step's hitch is not seen on a moving frame.
       const paused = now - scrolled > 400 && !gliding
       // Just after a jump into Five, only the world landed on (the ticket warmed it): its neighbours wait
@@ -170,7 +171,7 @@ export default function Stage() {
       // A world further ahead only builds (its models fetch and parse, nothing on the GPU) once what is
       // nearer is built: Five's world after next; Four's level after next; from Three, Four's second level,
       // so a fling through the arcade finds the village built, not held under its cloud while it loads.
-      const after = sec === 'five' ? (landed ? null : five.LEVELS[lv + 2 * dir]?.name) : sec === 'four' ? LEVELS[lv + 2]?.name : sec === 'three' ? LEVELS[1]?.name : null
+      const after = sec === 'five' ? (landed ? null : five.LEVELS[lv + 2 * dir]?.name) : sec === 'four' ? LEVELS[lv + 2]?.name : desk ? LEVELS[1]?.name : null
       if (after && !world.debug.built[after] && todo.every(n => world.debug.built[n])) world.prepare(after)
       world.still = paused
       if (run && paused && sec !== 'five') for (const name of run) world.prepare(name)
@@ -196,9 +197,8 @@ export default function Stage() {
         idleAsk = true
         requestIdleCallback(() => { idleAsk = false; if (alive) for (const name of todo) world.prepare(name) }, { timeout: 1500 })
       }
-      // Chapter Three is a film of its own (film/journey.js) that covers the screen. Above it as it rises (and
-      // under the chapter's title) the stage holds one frame of the bare paper Chapter Two washes to, then rests.
-      if (sec !== 'three' && sec !== 'work') {
+      // The Projects gallery holds one paper frame under the desk until Games.
+      if (sec !== 'work') {
         world.render(st)
         store.drawnSection = sec
         paperHeld = false

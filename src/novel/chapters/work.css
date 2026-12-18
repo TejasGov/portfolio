@@ -1,0 +1,108 @@
+/* The last sky of Landing, the Loom and the first frame of the projection
+   booth overlap. The middle third is steady for either view of Work. */
+.work-passage {
+  --leg: 75svh;
+  position: relative;
+  z-index: 12;
+  height: calc(100dvh + 3 * var(--leg));
+  margin-block: calc(-100svh - var(--leg)) -100dvh;
+  scroll-margin-top: calc(-1 * var(--leg));
+  pointer-events: none;
+  view-timeline: --passage block;
+}
+.work-stop { position: absolute; inset: var(--leg) 0; }
+.work-passage .work-view {
+  position: sticky;
+  inset: auto;
+  top: 0;
+  width: 100%;
+}
+.work-passage .work-view:not([inert]) { pointer-events: auto; }
+.work-passage .work-view[inert] { pointer-events: none; }
+.work-passage .work-view button { cursor: pointer; }
+.work-view .contents-link { font-weight: 490; }
+.work-view .contents-link svg { display: none; }
+@media (max-width: 650px) {
+  .work-view .contents-link svg { display: block; }
+  .work-view .contents-link span { display: none; }
+  .work-view .contents-link { width: 32px; }
+}
+@media (max-width: 420px) {
+  .work-passage .work-view > header .resume-link { display: none; }
+}
+
+/* Compress the approaching light into a filament across the sky, then
+   open out from the height of the intake. Only the entrance and exit
+   follow the page. The actual weave has its own reversible clock. */
+@keyframes work-arrival {
+  0%, 4% { opacity: 0; mask-size: 100% 0%; }
+  21% { opacity: .52; mask-size: 100% 13%; }
+  52% { opacity: 1; mask-size: 100% 79%; }
+  100% { opacity: 1; mask-size: 100% 240%; }
+}
+@keyframes work-flare {
+  0%, 75%, 100% { opacity: 0; transform: scaleX(.1); }
+  22% { opacity: .97; transform: scaleX(.83); }
+  51% { opacity: .24; transform: scaleX(1); }
+}
+@keyframes work-approach {
+  from { transform: scale(1.44); }
+  to { transform: scale(1); }
+}
+@keyframes work-chrome {
+  0%, 24%, 79%, 100% { opacity: 0; }
+  32%, 67% { opacity: 1; }
+}
+@keyframes work-leave {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: contain 0% contain 100%)) {
+    #landing:not(.is-plain) + .work-passage .work-view {
+      mask-image: linear-gradient(transparent 0%, #000 28% 72%, transparent);
+      mask-position: 50% 45%;
+      mask-repeat: no-repeat;
+      animation: work-arrival auto linear both, work-leave auto ease-in-out forwards;
+      animation-timeline: --passage, --passage;
+      animation-range: contain 0% contain 33.333%, contain 66.667% contain 100%;
+    }
+    #landing:not(.is-plain) + .work-passage .loom canvas {
+      transform-origin: 51% 45%;
+      animation: work-approach auto ease-out both;
+      animation-timeline: --passage;
+      animation-range: contain 0% contain 33.333%;
+    }
+    #landing:not(.is-plain) + .work-passage .work-view > header {
+      animation: work-chrome auto linear both;
+      animation-timeline: --passage;
+      animation-range: contain 0% contain 100%;
+    }
+    #landing:not(.is-plain) + .work-passage .work-view::after {
+      content: '';
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 50% .3% at 51% 45%, #fffbe8, #ffac73a6 24%, #b592ff55 60%, transparent),
+        radial-gradient(ellipse 38% 4% at 51% 45%, #ffbe87, #8469de75 35%, transparent);
+      mix-blend-mode: screen;
+      animation: work-flare auto linear both;
+      animation-timeline: --passage;
+      animation-range: contain 0% contain 33.333%;
+    }
+  }
+}
+#landing[data-departing] :is(.ld-nav, #portals, .ld-scroll, .ld-enter) {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity .24s;
+}
+/* Without a sky transition, keep a short stop so a regular wheel step
+   can land on the Loom even when the browser only draws the still. */
+#landing:where(.is-plain) + .work-passage { margin: 0; --leg: 24svh; }
+@supports not ((animation-timeline: view()) and (animation-range: contain 0% contain 100%)) {
+  .work-passage { margin: 0; --leg: 24svh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #landing + .work-passage { --leg: 0px; margin: 0; }
+}

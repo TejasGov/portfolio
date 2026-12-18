@@ -8,7 +8,7 @@ const inks = {
   Lab: ['#ecfbfa', '#bdedef', '#8dbfff', '#7166d8', '#bffffa'],
   Tools: ['#f7f2e9', '#ebe3d8', '#c5bcac', '#423b36', '#fffef6'],
   'My setup': ['#051623', '#084456', '#059f9b', '#5cdeb9', '#dfffd8'],
-  Work: ['#180e21', '#611f4b', '#cd445e', '#f98d54', '#ffe4ad'],
+  Work: ['#040614', '#203874', '#9776ed', '#ff9951', '#ffefca'],
   Games: ['#090828', '#39219e', '#ab2eda', '#ff5279', '#62fff9'],
   Movies: ['#030308', '#090a14', '#301f2a', '#b55b37', '#ffdb9c'],
   Contact: ['#100e22', '#3b274d', '#9875cb', '#ff7d78', '#ffd5a2'],
@@ -52,7 +52,66 @@ export function createAura(canvas) {
     image = light.createImageData(field.width, field.height)
   }
 
+  // Draw the Work portal into a hot thread at the height of the Loom.
+  // At the cut the veil is opaque. Its two edges separate to reveal the
+  // live strands in the same band as the scroll entrance from the sky.
+  function work(p, origin) {
+    const gather = smooth(0, .46, p)
+    const open = smooth(.46, .98, p)
+    const x = mix(origin?.x ?? .5, .51, gather) * width
+    const y = mix(origin?.y ?? .45, .45, gather) * height
+    const spread = (1-gather)*.32 + open*.63
+    const veil = ctx.createLinearGradient(0, 0, 0, height)
+    veil.addColorStop(0, '#02030c')
+    veil.addColorStop(.45, '#161637')
+    veil.addColorStop(1, '#020510')
+    ctx.clearRect(0, 0, width, height)
+    ctx.save()
+    ctx.fillStyle = veil
+    ctx.globalAlpha = smooth(.01,.4,p)
+    ctx.fillRect(0,0,width,height)
+    if (open > 0) {
+      const gap = height * open * .78
+      const slit = ctx.createLinearGradient(0,y-gap,0,y+gap)
+      for (const at of [0,.21,.79,1]) slit.addColorStop(at, at === 0 || at === 1 ? 'transparent' : '#000')
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.fillStyle = slit
+      ctx.fillRect(0,0,width,height)
+    }
+    ctx.translate(x,y)
+    ctx.globalCompositeOperation = 'lighter'
+    const light = smooth(0,.27,p) * (1 - smooth(.5,.94,p))
+    const flare = ctx.createRadialGradient(0,0,0,0,0,width*.48)
+    flare.addColorStop(0,'#ffdd99')
+    flare.addColorStop(.22,'#c96462aa')
+    flare.addColorStop(.58,'#6033d950')
+    flare.addColorStop(1,'#10233100')
+    ctx.save()
+    ctx.scale(1,.08 + .13*(1-gather))
+    ctx.globalAlpha = light
+    ctx.fillStyle = flare
+    ctx.fillRect(-width,-width,width*2,width*2)
+    ctx.restore()
+    const count = phone ? 42 : 78
+    for (let i=0;i<count;i++) {
+      const side = i%2 ? 1 : -1
+      const a = seed(i,1) * 6.28
+      const bend = height * spread
+      const lift = side * open * height * (.38 + .22*seed(i,3))
+      ctx.strokeStyle = ['#9071ff','#ff973d','#e9d6ff','#6096f8'][i%4]
+      ctx.globalAlpha = light * (.13 + .37*seed(i,8))
+      ctx.lineWidth = .65 + seed(i,6)*1.3
+      ctx.beginPath()
+      ctx.moveTo(-x, lift + bend * sin(a+p*7))
+      ctx.bezierCurveTo(-x*.42,lift + bend*1.25*cos(a),-x*.27,lift - bend*sin(a*2+p*9),0,lift + sin(a)*2)
+      ctx.bezierCurveTo(width*.12,lift + bend*.3*cos(a),width*.23,lift - bend*.6*sin(a+p*6),width-x,lift + bend*.48*sin(a))
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   function paint(mode, name, p, phase, reverse = false, origin) {
+    if (mode === 'jump' && name === 'Work') return work(p, origin)
     const paper = mode === 'paper', opening = mode === 'opening'
     const leaving = opening || (mode === 'jump' && p > 0.46)
     const edge = mode !== 'jump' ? p : leaving ? (p - 0.46) / 0.54 : p / 0.46

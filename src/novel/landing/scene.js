@@ -1137,7 +1137,8 @@ function tick(now) {
   const elapsed = THREE.MathUtils.clamp(t - lastT, 0, 0.08)
   lastT = t
   const rect = section.getBoundingClientRect()
-  if (rect.bottom <= 0) return
+  section.toggleAttribute('data-departing', rect.bottom < innerHeight * 1.92)
+  if (rect.bottom <= (reduce ? 0 : innerHeight)) return
   const T = opened < 0 ? -100 : reduce || instant ? 60 : t - opened
   const goal = Math.min(1, Math.max(0, -rect.top / (rect.height - innerHeight)))
   p = reduce ? goal : THREE.MathUtils.damp(p, goal, 8, elapsed)

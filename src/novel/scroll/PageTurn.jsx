@@ -12,7 +12,7 @@ export function turnPage(name, commit, origin) {
   else commit()
 }
 
-const chapters = ['Intro', 'About', 'Projects', 'More projects', 'Lab', 'Tools', 'My setup', 'Work', 'Games', 'Movies', 'Contact']
+const chapters = ['Work', 'Intro', 'About', 'Projects', 'More projects', 'Lab', 'Tools', 'My setup', 'Games', 'Movies', 'Contact']
 
 export default function PageTurn() {
   const root = useRef(null)
@@ -85,7 +85,7 @@ export default function PageTurn() {
         if (!renderer) return commit()
       }
       animation = {
-        name, commit, origin, duration: projects ? 1560 : origin ? 1140 : name === 'Tools' ? 800 : 980,
+        name, commit, origin, duration: projects ? 1560 : name === 'Work' ? 1380 : origin ? 1140 : name === 'Tools' ? 800 : 980,
         reverse: scrollY > 0 && chapters.indexOf(name) < chapters.indexOf(store.chapterLabel ?? 'Intro'),
         section: name === 'Contact' ? 'epilogue' : null,
         last: performance.now(), progress: 0, phase: 0.47 * chapters.indexOf(name),
@@ -147,6 +147,6 @@ export default function PageTurn() {
 
   return <>
     <canvas className="page-turn" hidden aria-hidden="true" ref={root} />
-    <div className="project-wordmark jump-wordmark" aria-hidden="true" ref={title}><small>02</small>Projects</div>
+    <div className="project-wordmark jump-wordmark" aria-hidden="true" ref={title}><small>03</small>Projects</div>
   </>
 }

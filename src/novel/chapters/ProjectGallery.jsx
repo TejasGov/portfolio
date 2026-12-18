@@ -281,7 +281,7 @@ function ProjectWave() {
     <div className="project-wave" ref={track} aria-hidden="true">
       <div className="project-stage">
         <canvas className="pixel-rise" />
-        <div className="project-wordmark"><small>02</small>Projects</div>
+        <div className="project-wordmark"><small>03</small>Projects</div>
       </div>
     </div>
   )
@@ -345,7 +345,7 @@ export default function ProjectGallery() {
           <div className="tg-spread">
             <div className="tg-index">
               <h2 id="project-title">
-                Projects<sup>02</sup>
+                Projects<sup>03</sup>
               </h2>
               <nav aria-label="Featured projects">
                 {PROJECTS.map((p, i) => (

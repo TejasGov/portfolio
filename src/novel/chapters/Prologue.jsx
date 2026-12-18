@@ -10,14 +10,14 @@ import { useProgress, useRunningHead } from '../lib/chapters'
  * It opens in the dark the landing (landing/Landing.jsx) fades to. Two plain lines ride over the flight.
  */
 const BEATS = [
-  { at: [0.13, 0.4], text: 'From Prayagraj to New York, by way of Buffalo.' }, // facts only (collage.js home, JOURNEY); Tejas's own lines replace these
-  { at: [0.48, 0.76], text: 'First, a bit about me.' },
+  { at: [0.13, 0.4], text: 'Before Buffalo and New York, there was Prayagraj.' },
+  { at: [0.48, 0.76], text: 'That’s where my story starts.' },
 ]
 
 export default function Prologue() {
   const ref = useRef(null)
   useProgress(ref, 'prologue')
-  useRunningHead(ref, 'Intro', { end: 'bottom 143%' }) // = Chapter One's top at 75% (--one-overlap 68svh): its paper has the screen
+  useRunningHead(ref, 'Intro', { start: 'top 30%', end: 'bottom 143%' })
   const bind = useBeats('prologue', BEATS)
   const phone = matchMedia('(max-width: 760px)').matches // read once: the camera is progress-driven, so only the length changes
 

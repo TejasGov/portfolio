@@ -175,35 +175,29 @@ function Lobby() {
   const m1 = useRef(null)
   useM1(m1)
   useEffect(() => {
-    const el = ref.current, root = document.documentElement
-    // Ahead of the sheet (it has not yet covered the screen): hold Three's seam title back.
-    const hold = s => root.toggleAttribute('data-lobby-ahead', !s.isActive)
-    const st = ScrollTrigger.create({ trigger: el, start: 'top top', end: 'max', onToggle: hold, onRefresh: hold })
-    hold(st)
+    const el = ref.current
     // The running head names the lobby's own sections too, as the Contents does (Book.jsx keeps its pills on paper for all of them).
     // One function decides, for the lobby's own head too: ScrollTrigger runs callbacks in reverse on the way up, so two deciders overwrote each other.
     // Whichever section is up names the head (the last one that is active); none: the lobby's own. Only while the lobby's own is
     // active: two heads that end at one place are told one at a time, and the second still reads active while the first is told.
-    // They end where Three's head begins (ChapterThree.jsx: its top at the foot of the screen), so one of the two always names the page.
+    // Games now follows the desk directly.
     const heads = [] // declared first: create() calls onToggle at once when a reload restores the scroll past a trigger
     const sync = () => {
       const on = heads.filter(h => h.isActive).pop()
       heads[0]?.isActive && store.set('chapterLabel', on.vars.id)
     }
     const head = (id, name, more) => heads.push(ScrollTrigger.create({ id: name, trigger: '#' + id, start: 'top 50%', ...more, onToggle: sync }))
-    head('also', LOBBY_HEAD, { endTrigger: '#three', end: 'top bottom' })
+    head('also', LOBBY_HEAD, { endTrigger: '#four', end: 'top bottom' })
     head('lab', 'Lab', { endTrigger: '#tools', end: 'top 50%' })
     head('tools', 'Tools', { endTrigger: '#setup', end: 'top 50%' })
-    head('setup', 'My setup', { endTrigger: '#three', end: 'top bottom' })
+    head('setup', 'My setup', { endTrigger: '#four', end: 'top bottom' })
     sync() // the ones made active above were not in the list yet
     // Posters slide up and settle, the lab fades in: once, as each enters.
     const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && (e.target.classList.add('is-in'), io.unobserve(e.target))), { rootMargin: '0px 0px -12% 0px' })
     el.querySelectorAll('[data-enter]').forEach(n => io.observe(n))
     return () => {
-      st.kill()
       heads.forEach(h => h.kill())
       io.disconnect()
-      root.removeAttribute('data-lobby-ahead')
     }
   }, [])
 
@@ -275,8 +269,6 @@ function Lobby() {
           <Setup />
         </div>
       </div>
-      {/* Bare paper under the hem, where Three's title is uncovered before its journey inks in. */}
-      <div aria-hidden="true" className="h-[45svh]" />
     </section>
   )
 }
