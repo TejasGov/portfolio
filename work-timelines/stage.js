@@ -7,6 +7,7 @@ export function createStage(root, places, onLoomReady) {
   const pins = [...root.querySelectorAll('.pin')]
   const panorama = pins.length === 0
   const track = root.querySelector('.track')
+  const stop = root.closest('.work-passage')?.querySelector('.work-stop')
   let progress = 0
   const city = root.querySelector('.city')
   const canvas = city.querySelector('canvas')
@@ -71,7 +72,7 @@ export function createStage(root, places, onLoomReady) {
     last = 0
     if (!visibleNow()) return loom?.stop()
     if (branch < 0) {
-      if (host && !loom) mountLoom()
+      if (host && !loom) scheduleLoom()
       if (still) {
         loom?.stop()
         loom?.still()
@@ -86,7 +87,18 @@ export function createStage(root, places, onLoomReady) {
   }
   // Start the Three.js chunk after the menu has become usable. A direct
   // city link doesn't need the loom until the reader goes back to the map.
-  let requested = false
+  let requested = false, settle
+  // Fetch the code on approach. The poster is the first rendered frame
+  // of the same shot. Keep it through the dissolve so linking the second
+  // WebGL scene never blocks the camera while it is still moving.
+  function scheduleLoom() {
+    if (requested || !visibleNow() || branch >= 0) return
+    if (!stop || !capable) return mountLoom()
+    clearTimeout(settle)
+    settle = setTimeout(() => {
+      if (!disposed && visibleNow() && !root.inert && branch < 0) mountLoom()
+    }, 110)
+  }
   async function mountLoom() {
     if (requested) return
     requested = true
@@ -94,13 +106,14 @@ export function createStage(root, places, onLoomReady) {
       onLoomReady?.(false)
       return
     }
+    let pending
     try {
       const { LoomEngine } = await import('./loom')
       if (disposed || branch >= 0 || !visibleNow()) {
         requested = false
         return
       }
-      loom = new LoomEngine(host, pins, {
+      pending = new LoomEngine(host, pins, {
         track,
         quality: compact ? 'low' : 'medium',
         settings: panorama ? {
@@ -113,13 +126,16 @@ export function createStage(root, places, onLoomReady) {
           exposure: .81, streak: .24, bloomStrength: .15, coreIntensity: .75, rays: .31,
         },
       })
+      await pending.prepare()
+      if (disposed) return pending.dispose()
+      loom = pending
       if (panorama) loom.weave(progress)
       loom.select(hover, anchor)
       if (!still) loom.still()
       host.classList.add('ready')
       sync()
     } catch (error) {
-      loom?.dispose()
+      pending?.dispose()
       loom = null
       console.warn('Using the static timeline', error)
       host.replaceChildren()
@@ -129,9 +145,11 @@ export function createStage(root, places, onLoomReady) {
   const resize = () => { if (still && branch >= 0) sync() }
   const watch = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
+    if (visible && stop && capable && !requested) import('./loom').catch(() => {})
     sync()
   })
-  watch.observe(root)
+  watch.observe(stop || root)
+  if (stop) window.addEventListener('scroll', scheduleLoom, {passive:true})
   document.addEventListener('visibilitychange', sync)
   window.addEventListener('resize', resize)
 
@@ -180,8 +198,10 @@ export function createStage(root, places, onLoomReady) {
     dispose() {
       disposed = true
       clearTimeout(finish)
+      clearTimeout(settle)
       cancelAnimationFrame(frame)
       watch.disconnect()
+      if (stop) window.removeEventListener('scroll', scheduleLoom)
       document.removeEventListener('visibilitychange', sync)
       window.removeEventListener('resize', resize)
       loom?.dispose()

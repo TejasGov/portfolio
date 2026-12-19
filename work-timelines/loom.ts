@@ -8,6 +8,7 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { makeStorm } from './storm';
+import { compilePrograms, compilePasses } from '../src/novel/lib/webgl';
 
 // ----------------------------------------------------------------------------
 // config
@@ -525,11 +526,11 @@ void main() {
  * Renders the deep-space backdrop once into a cubemap. It becomes both the
  * scene background and (prefiltered) the reflection environment of the metal.
  */
-function bakeNebula(renderer: THREE.WebGLRenderer, size = 1024, chronology = false): {
+async function bakeNebula(renderer: THREE.WebGLRenderer, size = 1024, chronology = false): Promise<{
   background: THREE.CubeTexture;
   environment: THREE.Texture;
   dispose: () => void;
-} {
+}> {
   const scene = new THREE.Scene();
   const material = new THREE.ShaderMaterial({
     vertexShader: NEBULA_VERT,
@@ -548,9 +549,13 @@ function bakeNebula(renderer: THREE.WebGLRenderer, size = 1024, chronology = fal
     magFilter: THREE.LinearFilter,
   });
   const cubeCamera = new THREE.CubeCamera(0.1, 100, cubeTarget);
-  cubeCamera.update(renderer, scene);
-
   const pmrem = new THREE.PMREMGenerator(renderer);
+  renderer.setRenderTarget(cubeTarget);
+  const sky = compilePrograms(renderer, scene, cubeCamera.children[0]);
+  renderer.setRenderTarget(null);
+  pmrem.compileCubemapShader();
+  await sky;
+  cubeCamera.update(renderer, scene);
   const envTarget = pmrem.fromCubemap(cubeTarget.texture);
   pmrem.dispose();
 
@@ -1211,6 +1216,10 @@ class ThreadField {
 
   get texture(): THREE.Texture {
     return this.target.texture;
+  }
+
+  prepare(renderer: THREE.WebGLRenderer) {
+    return compilePrograms(renderer, this.scene, this.camera);
   }
 
   compute(renderer: THREE.WebGLRenderer): void {
@@ -2758,6 +2767,13 @@ class CinematicPass extends Pass {
     });
   }
 
+  prepare(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
+    const filters = [this.prefilterMat, this.downMat, this.upMat, this.raysMat, this.streakMat];
+    const passes = compilePasses(renderer, camera, filters);
+    renderer.setRenderTarget(null);
+    return Promise.all([passes, compilePasses(renderer, camera, [this.compositeMat])]);
+  }
+
   setSize(width: number, height: number): void {
     this.size.set(width, height);
     let w = width;
@@ -2970,7 +2986,7 @@ export class LoomEngine {
   private readonly stars: Stars;
   private readonly dust: Dust;
   private readonly embers: Embers;
-  private readonly nebula: ReturnType<typeof bakeNebula>;
+  private nebula?: Awaited<ReturnType<typeof bakeNebula>>;
   private readonly storm?: ReturnType<typeof makeStorm>;
   private readonly palette: THREE.DataTexture;
   private readonly raycaster = new THREE.Raycaster();
@@ -3052,12 +3068,6 @@ export class LoomEngine {
 
     // --- world
     this.palette = createPaletteTexture();
-    this.nebula = bakeNebula(this.renderer, quality === 'low' ? 512 : 1024, !!this.track);
-    this.scene.background = this.nebula.background;
-    this.scene.backgroundIntensity = 1;
-    this.scene.environment = this.nebula.environment;
-    this.scene.environmentIntensity = 1.1;
-
     this.field = new ThreadField(
       this.renderer,
       { count: this.profile.threads, heroes: this.profile.heroes, samples: this.profile.samples },
@@ -3122,7 +3132,7 @@ export class LoomEngine {
     this.resizeObserver = new ResizeObserver(() => {
       // A drawing-buffer resize clears the previous frame. Repaint in
       // this same callback even when the animation loop is suspended.
-      if (this.resize() && !document.hidden && !container.closest('.inside')) this.still();
+      if (this.resize() && this.nebula && !document.hidden && !container.closest('.inside')) this.still();
     });
     this.resizeObserver.observe(container);
     if (endpoints.length) this.resizeObserver.observe(endpoints[0].parentElement!);
@@ -3132,6 +3142,27 @@ export class LoomEngine {
   }
 
   // ------------------------------------------------------------------ public API
+
+  // Ask the driver to link the simulation, scene and bloom in parallel.
+  // The final composite is the only pass that draws directly to the screen.
+  async prepare() {
+    const sky = bakeNebula(this.renderer, this.stats.quality === 'low' ? 512 : 1024, !!this.track);
+    this.renderer.setRenderTarget(this.composer.readBuffer);
+    try {
+      const passes = Promise.all([
+        this.field.prepare(this.renderer),
+        this.cinematic.prepare(this.renderer, this.camera),
+      ]);
+      this.nebula = await sky;
+      this.scene.background = this.nebula.background;
+      this.scene.environment = this.nebula.environment;
+      this.scene.environmentIntensity = 1.1;
+      this.renderer.setRenderTarget(this.composer.readBuffer);
+      await Promise.all([passes, compilePrograms(this.renderer, this.scene, this.camera)]);
+    } finally {
+      this.renderer.setRenderTarget(null);
+    }
+  }
 
   start(): void {
     if (this.running) return;
@@ -3215,7 +3246,7 @@ export class LoomEngine {
     this.core.dispose();
     this.cinematic.dispose();
     this.composer.dispose();
-    this.nebula.dispose();
+    this.nebula?.dispose();
     this.storm?.dispose();
     this.palette.dispose();
     for (const p of [this.stars.points, this.dust.points, this.embers.points]) {

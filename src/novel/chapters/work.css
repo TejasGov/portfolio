@@ -31,26 +31,14 @@
   .work-passage .work-view > header .resume-link { display: none; }
 }
 
-/* Compress the approaching light into a filament across the sky, then
-   open out from the height of the intake. Only the entrance and exit
-   follow the page. The actual weave has its own reversible clock. */
+/* Keep the scale of the stars steady. Dissolve the full frame over the
+   Milky Way, then bring in the controls when the scene has settled. */
 @keyframes work-arrival {
-  0%, 4% { opacity: 0; mask-size: 100% 0%; }
-  21% { opacity: .52; mask-size: 100% 13%; }
-  52% { opacity: 1; mask-size: 100% 79%; }
-  100% { opacity: 1; mask-size: 100% 240%; }
-}
-@keyframes work-flare {
-  0%, 75%, 100% { opacity: 0; transform: scaleX(.1); }
-  22% { opacity: .97; transform: scaleX(.83); }
-  51% { opacity: .24; transform: scaleX(1); }
-}
-@keyframes work-approach {
-  from { transform: scale(1.44); }
-  to { transform: scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes work-chrome {
-  0%, 24%, 79%, 100% { opacity: 0; }
+  0%, 20%, 79%, 100% { opacity: 0; }
   32%, 67% { opacity: 1; }
 }
 @keyframes work-leave {
@@ -60,38 +48,23 @@
 @media (prefers-reduced-motion: no-preference) {
   @supports ((animation-timeline: view()) and (animation-range: contain 0% contain 100%)) {
     #landing:not(.is-plain) + .work-passage .work-view {
-      mask-image: linear-gradient(transparent 0%, #000 28% 72%, transparent);
-      mask-position: 50% 45%;
-      mask-repeat: no-repeat;
-      animation: work-arrival auto linear both, work-leave auto ease-in-out forwards;
+      animation: work-arrival auto ease-in-out both, work-leave auto ease-in-out forwards;
       animation-timeline: --passage, --passage;
       animation-range: contain 0% contain 33.333%, contain 66.667% contain 100%;
     }
-    #landing:not(.is-plain) + .work-passage .loom canvas {
-      transform-origin: 51% 45%;
-      animation: work-approach auto ease-out both;
+    #landing:not(.is-plain) + .work-passage .work-view[data-phase="loom"] > :is(.intro, .cue) {
+      animation: work-arrival auto ease-in-out backwards;
       animation-timeline: --passage;
-      animation-range: contain 0% contain 33.333%;
+      animation-range: contain 19% contain 32%;
     }
     #landing:not(.is-plain) + .work-passage .work-view > header {
       animation: work-chrome auto linear both;
       animation-timeline: --passage;
       animation-range: contain 0% contain 100%;
     }
-    #landing:not(.is-plain) + .work-passage .work-view::after {
-      content: '';
-      pointer-events: none;
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(ellipse 50% .3% at 51% 45%, #fffbe8, #ffac73a6 24%, #b592ff55 60%, transparent),
-        radial-gradient(ellipse 38% 4% at 51% 45%, #ffbe87, #8469de75 35%, transparent);
-      mix-blend-mode: screen;
-      animation: work-flare auto linear both;
-      animation-timeline: --passage;
-      animation-range: contain 0% contain 33.333%;
-    }
   }
 }
+#landing :is(.ld-nav, #portals, .ld-scroll) { transition: opacity .28s; }
 #landing[data-departing] :is(.ld-nav, #portals, .ld-scroll, .ld-enter) {
   opacity: 0 !important;
   pointer-events: none;

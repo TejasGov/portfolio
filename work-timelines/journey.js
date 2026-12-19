@@ -68,6 +68,10 @@ export function createJourney(root, initial, render, chapter) {
     window.addEventListener('scroll', () => {
       if (document.querySelector('dialog[open]')) return
       const box = chapter.stop.current.getBoundingClientRect()
+      // A direct return from the timeline should dissolve the visible
+      // timeline into the sky before resetting the hidden scene.
+      if (target === 1 && box.top > 0 && box.top < box.height - root.offsetHeight &&
+        document.querySelector('#landing[data-sky-flight]')) return
       if (box.top > 10 && target !== 0 && !paused) jump(0)
       else if (box.bottom < root.offsetHeight - 10 && target !== 1) jump(1)
     }, { ...passive, signal: events.signal })

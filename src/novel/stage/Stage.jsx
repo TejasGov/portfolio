@@ -54,12 +54,15 @@ export default function Stage() {
       }, 0))
     }
     const player = document.getElementById('two')
+    const workStop = document.querySelector('.work-stop')
     const overPlayer = () => {
       const rect = player?.getBoundingClientRect()
       return rect && rect.top <= 0 && rect.bottom >= innerHeight
     }
+    // Keep the projection booth's context creation out of the sky flight.
+    const atWork = () => workStop && workStop.getBoundingClientRect().top <= 1
     const early = () => {
-      if (asked || (store.landing ?? 0) <= 0.5 || overPlayer()) return
+      if (asked || !atWork() || overPlayer()) return
       asked = true
       if (window.requestIdleCallback) requestIdleCallback(start, { timeout: 400 })
       else setTimeout(start, 100)
@@ -79,7 +82,7 @@ export default function Stage() {
       canvas.current.style.opacity = '1'
       raf = requestAnimationFrame(loop)
     })
-    if (scrollY > innerHeight * 1.6 && !overPlayer()) start() // a reload part-way down: past the landing's middle (420svh, sticky: 0.5 is 1.6 screens)
+    if (atWork() && !overPlayer()) start()
 
     // Adaptive resolution: if frames run long for about a second, render at 80% of the pixel ratio
     // (never below 0.7). Long gaps (a tab switch, a paper chapter) don't count.
