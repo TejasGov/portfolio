@@ -467,7 +467,7 @@ export default function ChapterOne({ spreads = SPREADS }) {
               {s.sheet && <Sheet sheet={s.sheet} seed={i + 1} />}
               {i === 0 && (
                 <div className="absolute top-[18%] left-[max(16px,calc(7*var(--strip-unit)))] max-w-[calc(60*var(--strip-unit))]">
-                  <p className="poster text-stamp" style={{ '--s': 4.2 }}>Chapter One</p>
+                  <p className="poster text-stamp" style={{ '--s': 4.2 }}>Chapter Two</p>
                   <h2 id="one-title" className="display-title mt-4 text-[calc(var(--strip-unit)*6.4)] leading-[0.92] text-ink" aria-label={TITLE}>
                     {/* Letters fly in individually, but each word stays unbroken across lines. */}
                     {TITLE.split(' ').map((word, w) => (

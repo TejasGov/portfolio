@@ -938,10 +938,6 @@ section[tabindex='-1']:focus {
 @media (prefers-reduced-motion: reduce) { [class*='animation:blink'] { animation: none !important; } }
 
 /* ================================================== Chapter Two's lobby: More projects + In the lab */
-/* Three's seam title keys off Two's end; while the lobby is still ahead, it waits (ChapterTwo.jsx Lobby). */
-html[data-lobby-ahead] #three .fixed:has(#three-title) {
-  visibility: hidden;
-}
 #also [id^="also-"],
 #also [id^="lab-"] {
   scroll-margin-top: 7.5rem; /* clear of the fixed header on a Contents jump */
@@ -1282,8 +1278,4 @@ html[data-lobby-ahead] #three .fixed:has(#three-title) {
   font-size: 10.5px;
   letter-spacing: 0.08em;
   opacity: 0.75;
-}
-/* Without WebGL no paper is drawn behind Chapter Three's seam title: it takes the night's ink (App.jsx sets data-nogl). */
-html[data-nogl] #three .fixed:has(#three-title) :is(div, p:last-child) {
-  color: var(--night-ink);
 }

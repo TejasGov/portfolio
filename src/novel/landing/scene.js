@@ -23,7 +23,7 @@ import { makePortals } from './portals'
  * a wave of light turns the points to stone; points stream in from every star in the sky to form the bust; the name
  * drops onto the floor letter by letter. After that the portals, the lanterns' flames, the mist, the dust and
  * the moonlight move, and the bust parts around the pointer. Scrolling swings round the circle and up into the Milky
- * Way as the bust goes home to the stars, then fades to black into the Prologue's booth.
+ * Way as the bust goes home to the stars. Work emerges from the same sky.
  * ?instant skips the opening (for review). Sound follows the site's switch (lib/sound.js).
  */
 
@@ -32,7 +32,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 const instant = new URLSearchParams(location.search).has('instant') // demo review: skip the opening, land on its end
 const phone = matchMedia('(max-width: 760px)').matches
 const $ = id => document.getElementById(id)
-const canvas = $('gl'), section = $('landing'), sheet = $('sheet'), veil = $('veil'), loaderEl = $('loader')
+const canvas = $('gl'), section = $('landing'), sheet = $('sheet'), loaderEl = $('loader')
 // The billing rides in the footer here: the name stands low on the floor, as in the concept.
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
@@ -354,7 +354,7 @@ const sky = new THREE.Mesh(
   new THREE.SphereGeometry(110, 96, 48, Math.PI / 2),
   new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { ...U, uSky: { value: skyTex }, uTime: reduce ? { value: 0 } : U.uTime },
+    uniforms: { ...U, uSky: { value: skyTex }, uAscent: { value: 0 }, uTime: reduce ? { value: 0 } : U.uTime },
     vertexShader: /* glsl */ `
       varying vec2 vMap; varying vec3 vDir;
       void main() {
@@ -364,7 +364,7 @@ const sky = new THREE.Mesh(
         gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uSky; uniform float uTime, uReveal, uBlueprint;
+      uniform sampler2D uSky; uniform float uTime, uReveal, uBlueprint, uAscent;
       varying vec2 vMap; varying vec3 vDir;
       float stars(vec3 d) {
         // Directional cells keep the pinpricks fixed even across the UV seam.
@@ -391,7 +391,7 @@ const sky = new THREE.Mesh(
         vec3 haze = vec3(0.012, 0.019, 0.037);
         vec3 col = mix(haze, night, smoothstep(-0.05, 0.13, d.y));
         float light = max(smoothstep(14.0, 34.0, uReveal), 0.20 * uBlueprint);
-        gl_FragColor = vec4(col * light, 1.0);
+        gl_FragColor = vec4(col * mix(light, 1.0, uAscent), 1.0);
       }`,
   }),
 )
@@ -965,7 +965,7 @@ async function setName(portrait) {
 }
 
 // ---------------------------------------------------------------------------------------------- layout
-const rest = { pos: new THREE.Vector3(), look: new THREE.Vector3(), dist: 15 }
+const rest = { pos: new THREE.Vector3(), look: new THREE.Vector3(), dist: 15, fov: 38 }
 const journey = { pos: null, look: null }
 const around = (deg, r, y) => new THREE.Vector3(HEAD.x + Math.sin(THREE.MathUtils.degToRad(deg)) * r, y, HEAD.z + Math.cos(THREE.MathUtils.degToRad(deg)) * r)
 
@@ -979,7 +979,7 @@ async function layout() {
   MU.uSize.value = 900 * (H / 900) * dpr
   floor?.getRenderTarget().setSize(Math.round((W * dpr) / 2), Math.round((H * dpr) / 2))
   camera.aspect = W / H
-  camera.fov = portrait ? 56 : 38
+  camera.fov = rest.fov = portrait ? 56 : 38
   camera.updateProjectionMatrix()
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
 
@@ -1099,6 +1099,8 @@ addEventListener('keydown', e => {
 })
 addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') hold(false) })
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3()
+const aboveRing = new THREE.Vector3(-.7, 10.5, 3.4)
+let direct = false
 const t0 = performance.now()
 function tick(now) {
   frame = requestAnimationFrame(tick)
@@ -1137,10 +1139,24 @@ function tick(now) {
   const elapsed = THREE.MathUtils.clamp(t - lastT, 0, 0.08)
   lastT = t
   const rect = section.getBoundingClientRect()
-  if (rect.bottom <= 0) return
+  // Keep the shorter camera path if the user interrupts the portal. Both
+  // paths meet at rest and in the sky, where we can safely switch back.
+  const flying = section.hasAttribute('data-sky-flight')
+  if (flying) direct = true
+  else if (rect.top >= -1 || rect.bottom <= innerHeight + 1) direct = false
+  const departing = direct ? rect.top < -innerHeight * .13 : rect.bottom < innerHeight * 2.08
+  section.toggleAttribute('data-departing', departing)
+  section.toggleAttribute('inert', departing)
+  if (rect.bottom <= (reduce ? 0 : innerHeight)) {
+    p = 1
+    return
+  }
   const T = opened < 0 ? -100 : reduce || instant ? 60 : t - opened
   const goal = Math.min(1, Math.max(0, -rect.top / (rect.height - innerHeight)))
-  p = reduce ? goal : THREE.MathUtils.damp(p, goal, 8, elapsed)
+  p = reduce || flying ? goal : THREE.MathUtils.damp(p, goal, 8, elapsed)
+  // The portal is available before the opening animation has run. Let
+  // those visitors see the same fully lit Milky Way on the way to Work.
+  sky.material.uniforms.uAscent.value = direct ? ss(.05, .6, p) : ss(.38, .68, p)
   if (!paused) ambient += elapsed
 
   // The opening's clock: the wave, the bust forming, the name's landing.
@@ -1154,12 +1170,29 @@ function tick(now) {
   // The flames: two unrelated wavers, never in step.
   U.uFlick.value.set(1 + 0.5 * Math.sin(ambient * 7.3) * Math.sin(ambient * 2.9 + 1) + 0.3 * Math.sin(ambient * 17.1), 1 + 0.5 * Math.sin(ambient * 6.1 + 2) * Math.sin(ambient * 3.7) + 0.3 * Math.sin(ambient * 15.3 + 4))
 
-  // The camera: at rest it leans toward the pointer; scrolling swings it round the bust (so it shows its depth),
-  // rises to eye level, then flies into the head as it breaks up.
+  // Scrolling orbits the portrait. A portal click takes a single upward
+  // crane shot instead, easing into the very same patch of sky.
   if (!paused) look.lerp(pointer, 1 - Math.exp(-3.1 * elapsed))
   const swing = ss(0.02, 0.3, p), u = ss(0.02, 0.9, p)
-  journey.pos.getPoint(u, camPos)
-  journey.look.getPoint(u, camLook)
+  if (direct) {
+    const rise = ss(0, .76, p)
+    camPos.lerpVectors(rest.pos, aboveRing, rise)
+    camLook.copy(camPos)
+    camLook.x += rise * .1 * rest.dist
+    camLook.y += THREE.MathUtils.lerp(rest.look.y - rest.pos.y, .295 * rest.dist, rise)
+    camLook.z -= rest.dist
+  } else {
+    journey.pos.getPoint(u, camPos)
+    journey.look.getPoint(u, camLook)
+    const distance = Math.hypot(camLook.x - camPos.x, camLook.z - camPos.z)
+    camLook.y = THREE.MathUtils.lerp(camLook.y, camPos.y + .295 * distance, ss(.66, .78, p))
+  }
+  // Keep the ridge below the frame even on the tall phone lens.
+  const fov = THREE.MathUtils.lerp(rest.fov, 31, ss(direct ? .25 : .55, .76, p))
+  if (camera.fov !== fov) {
+    camera.fov = fov
+    camera.updateProjectionMatrix()
+  }
   camPos.x += look.x * 0.48 * (1 - swing)
   camPos.y += look.y * 0.21 * (1 - swing)
   camera.position.copy(camPos)
@@ -1182,7 +1215,6 @@ function tick(now) {
   // The HTML comes in after the name has landed; scrolling takes it away.
   const away = 1 - ss(0, 0.05, p)
   sheet.style.opacity = $('foot-bill').style.opacity = String(ss(DROP.t0 + 1.4, DROP.t0 + 2.4, T) * away)
-  veil.style.opacity = String(ss(0.84, 0.98, p))
 
   composer.render()
 }

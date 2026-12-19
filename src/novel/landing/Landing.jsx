@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useProgress, usePaper } from '../lib/chapters'
+import { useProgress, usePaper, useRunningHead } from '../lib/chapters'
 import { ScrollTrigger } from '../lib/scroll'
 import { sound } from '../lib/sound'
 import { CONTACT, RESUME, ROLES } from '../content'
@@ -9,10 +9,10 @@ import { startOpening } from '../scroll/opening'
 import './landing.css'
 
 /*
- * The landing: the first thing on the page, before the Prologue. A stone circle under the Milky Way, the bust in
+ * The landing: the first thing on the page, before Work. A stone circle under the Milky Way, the bust in
  * points over its pool, the name standing on the floor (the 3D: landing/scene.js, which runs once this has mounted).
  * It covers the screen for its whole length, so the 3D stage behind stops drawing meanwhile (usePaper), and the book's
- * own header waits until it has gone (Book.jsx, store.landing). Its last stretch fades to black into the Prologue.
+ * own header waits until it has gone (Book.jsx, store.landing). The sky carries into the Work chapter.
  * Without WebGL (or if the scene fails) the name and the actions stand on their own over the dark.
  */
 const DAIWA = ROLES.find(r => r.org === 'Daiwa Capital Markets America')
@@ -21,6 +21,7 @@ const COA = ROLES.find(r => r.org === 'COA')
 export default function Landing() {
   const ref = useRef(null)
   useProgress(ref, 'landing')
+  useRunningHead(ref, 'Intro', { start: -1, end: 'bottom 112%' })
   usePaper(ref)
   const [audible, setAudible] = useState(sound.on)
   useEffect(() => sound.subscribe(setAudible), [])
@@ -126,7 +127,6 @@ export default function Landing() {
           <span className="kicker">Hold to enter</span>
           <span className="ld-choice">or choose a portal</span>
         </button>
-        <div className="ld-veil" id="veil" />
         {/* The loader: the real load, counted, a trilithon in dots built from the ground up as it comes in. */}
         <div className={`ld-loader${failed ? ' done' : ''}`} id="loader" aria-hidden="true">
           <canvas ref={opening} />

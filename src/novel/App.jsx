@@ -5,7 +5,7 @@ import Landing from './landing/Landing'
 import Prologue from './chapters/Prologue'
 import ChapterOne from './chapters/ChapterOne'
 import ChapterTwo from './chapters/ChapterTwo'
-import ChapterThree from './chapters/ChapterThree'
+import WorkChapter from './chapters/WorkChapter'
 import ChapterFour from './chapters/ChapterFour'
 import ChapterFive from './chapters/ChapterFive'
 import Epilogue from './chapters/Epilogue'
@@ -68,10 +68,10 @@ export default function App() {
       <Book />
       <main className="relative z-10">
         <Landing />
+        <WorkChapter />
         <Prologue />
         <ChapterOne />
         <ChapterTwo />
-        <ChapterThree />
         <ChapterFour />
         <ChapterFive />
         <Epilogue />

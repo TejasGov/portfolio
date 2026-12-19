@@ -4,8 +4,7 @@ import { sound } from './lib/sound'
 import { turnPage } from './scroll/PageTurn'
 import { reducedMotion } from './lib/scroll'
 import { UNIT } from './cinema/movies'
-import { ALSO_BUILT, CONTACT, JOURNEY, LAB, MORE_PROJECTS, PROJECTS, RESUME } from './content'
-import { landAt, landRole } from './film/journey'
+import { ALSO_BUILT, ALL_ROLES, CONTACT, LAB, MORE_PROJECTS, PROJECTS, RESUME } from './content'
 import './book.css'
 
 /*
@@ -13,16 +12,17 @@ import './book.css'
  * each project and each role (newest first, Daiwa first) under it. `go` is { chapter, project | k } for goTo or
  * { id } for goToId; `worlds` are the 3D worlds prepared before the jump lands in them (warmed, below).
  */
-// Only the roles the film shows (film/journey.js ROLES_AT leaves out the ones still ahead); p: the role's own place in the film.
-const ROLES = [...JOURNEY].reverse().flatMap((s, r) => [...s.roles].reverse().filter(x => !x.future).map(x => ({ label: `${x.role} · ${x.org} · ${x.period}`, go: { chapter: 'three', k: JOURNEY.length - 1 - r, p: landRole(x) } })))
+const ROLES = ALL_ROLES.filter(r => !r.future).map(role => ({
+  label: `${role.role} · ${role.org} · ${role.period}`, go: { chapter: 'three', role },
+}))
 export const CONTENTS = [
+  { title: 'Work', sub: 'Prayagraj to New York', go: { chapter: 'three' }, items: ROLES, stack: true },
   { title: 'About', sub: 'Who I am, where I’m from', go: { chapter: 'one' } },
   { title: 'Projects', sub: 'Five things I built', go: { chapter: 'two' }, items: PROJECTS.map(p => ({ label: p.title, go: { chapter: 'two', project: p.id } })) },
   { title: 'More projects', sub: 'Four more things I built', go: { id: 'also' }, items: MORE_PROJECTS.map(p => ({ label: p.title, go: { id: `also-${p.id}` } })), links: ALSO_BUILT },
   { title: 'Lab', sub: 'Machine-learning experiments', go: { id: 'lab' }, items: LAB.map(p => ({ label: p.title, go: { id: `lab-${p.id}` } })) },
   { title: 'Tools', sub: 'What I used, and where', go: { id: 'tools' } },
   { title: 'My setup', sub: 'My desk, in 3D', go: { id: 'setup' } },
-  { title: 'Work', sub: 'Prayagraj to New York', go: { id: 'three' }, items: ROLES, stack: true },
   {
     title: 'Games', sub: 'The games I grew up on', go: { id: 'four' }, worlds: ['arcade'],
     items: [['arcade', 'Neon coast', 'arcade'], ['blocks', 'Block world', 'arcade'], ['village', 'The village', 'village'], ['ops', 'Night ops', 'ops']].map(([id, label, world]) => ({ label, go: { id: `scene-${id}` }, worlds: [world] })),
@@ -89,10 +89,16 @@ export function goToId(id, behavior = glide()) {
 }
 // The exact scroll where an item's card is opaque, from each chapter's progress range (lib/chapters useProgress).
 export function goTo(to, behavior = glide()) {
-  const { chapter, project, k, p } = to
+  const { chapter, project, role } = to
   closeContents()
   const el = document.getElementById(chapter)
   if (!el) return
+  if (chapter === 'three') {
+    el.scrollIntoView({ behavior })
+    land(el)
+    el.dispatchEvent(new CustomEvent('novel:work', { detail: role }))
+    return
+  }
   if (chapter === 'two') {
     el.scrollIntoView({ behavior })
     el.dispatchEvent(new CustomEvent('novel:select-project', { detail: project ?? null }))
@@ -102,9 +108,7 @@ export function goTo(to, behavior = glide()) {
   const h = el.offsetHeight, top = el.getBoundingClientRect().top + scrollY
   const y = chapter === 'one'
     ? top + innerHeight * 0.3 // the About card at rest (ChapterOne.jsx onFocus)
-    : chapter === 'five'
-    ? top - innerHeight + h * 0.03 * UNIT // 'top bottom' → 'bottom bottom'; the middle of the title card's opaque window (ChapterFive.jsx BEATS[0]), before the perch
-    : top + (h - innerHeight) * (p ?? landAt(JOURNEY[k].film)) // Three: its own progress ('top top' → 'bottom bottom'); a role's own window, else just after the place's line has risen
+    : top - innerHeight + h * 0.03 * UNIT // Chapter Five's title card, before the perch
   scrollTo({ top: y, behavior })
   // The item's Jump (its next Tab enters the card's links), else the chapter itself.
   land(document.querySelector(`[data-jump="${jumpKey(to)}"]`) ?? el)
@@ -146,20 +150,18 @@ export default function Book() {
   const [label, setLabel] = useState('Intro')
   const [night, setNight] = useState(store.night)
   const [bright, setBright] = useState(!!store.bright) // a bright 3D frame (Chapter Four's clouds, village): the stage publishes 'bright'
-  const [filmUp, setFilmUp] = useState(false) // Chapter Three's dark film has reached the header (its seam title before that is on paper)
   const [credits, setCredits] = useState(false) // the colophon's text is passing under the header
   const [audible, setAudible] = useState(sound.on)
   // The page opens on the landing, with its own actions (landing/Landing.jsx): the chrome waits until it has gone to black.
   const [landing, setLanding] = useState(true)
-  const OFF = landing ? 'invisible opacity-0' : ''
+  const OFF = landing || label === 'Work' ? 'invisible opacity-0' : ''
   useEffect(() => sound.subscribe(setAudible), [])
   const dialog = useRef(null)
   const [busy, setBusy] = useState(null) // the Contents entry whose 3D world is being prepared
   const run = useRef(0)
   const [expanded, setExpanded] = useState(null)
   const sheet = (!night && label !== 'Intro') || ['About', 'Projects', 'More projects', 'Lab', 'Tools', 'My setup'].includes(label)
-  const paper = sheet || (label === 'Work' && !filmUp)
-  const surface = !paper ? (bright ? 'bright' : 'night') : label === 'About' || label === 'Work' ? 'paper' : 'gallery'
+  const surface = !sheet ? (bright ? 'bright' : 'night') : label === 'About' ? 'paper' : 'gallery'
 
   useEffect(() => {
     const fn = (key, value) =>
@@ -167,7 +169,6 @@ export default function Book() {
       : key === 'chapterLabel' ? setLabel(value)
       : key === 'night' ? setNight(value)
       : key === 'bright' ? setBright(!!value)
-      : key === 'three' ? setFilmUp(value > 0.095) // 'top bottom' → 'bottom bottom' over 1000svh: its top is at the pills
       : undefined
     store.listeners.add(fn)
     setLanding((store.landing ?? 0) < .97)
@@ -177,6 +178,7 @@ export default function Book() {
     if (colophon) ioTop.observe(colophon)
     // Ctrl/Cmd+K or "/" opens the Contents (and closes it again).
     const onKey = e => {
+      if (document.querySelector('.work-view dialog[open]')) return
       const k = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k'
       const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, select, [contenteditable]')
       if (!k && !slash) return

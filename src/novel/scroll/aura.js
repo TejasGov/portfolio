@@ -8,7 +8,7 @@ const inks = {
   Lab: ['#ecfbfa', '#bdedef', '#8dbfff', '#7166d8', '#bffffa'],
   Tools: ['#f7f2e9', '#ebe3d8', '#c5bcac', '#423b36', '#fffef6'],
   'My setup': ['#051623', '#084456', '#059f9b', '#5cdeb9', '#dfffd8'],
-  Work: ['#180e21', '#611f4b', '#cd445e', '#f98d54', '#ffe4ad'],
+  Work: ['#040614', '#203874', '#9776ed', '#ff9951', '#ffefca'],
   Games: ['#090828', '#39219e', '#ab2eda', '#ff5279', '#62fff9'],
   Movies: ['#030308', '#090a14', '#301f2a', '#b55b37', '#ffdb9c'],
   Contact: ['#100e22', '#3b274d', '#9875cb', '#ff7d78', '#ffd5a2'],
@@ -53,6 +53,15 @@ export function createAura(canvas) {
   }
 
   function paint(mode, name, p, phase, reverse = false, origin) {
+    // Distant Contents jumps don't pass through the landing camera.
+    if (mode === 'jump' && name === 'Work') {
+      ctx.clearRect(0, 0, width, height)
+      ctx.fillStyle = '#050914'
+      ctx.globalAlpha = smooth(0, .44, p) * (1 - smooth(.48, 1, p))
+      ctx.fillRect(0, 0, width, height)
+      ctx.globalAlpha = 1
+      return
+    }
     const paper = mode === 'paper', opening = mode === 'opening'
     const leaving = opening || (mode === 'jump' && p > 0.46)
     const edge = mode !== 'jump' ? p : leaving ? (p - 0.46) / 0.54 : p / 0.46
